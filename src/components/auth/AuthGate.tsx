@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import {
   isSupabaseConfigured,
   sendEmailOtp,
+  signInWithGoogle,
   verifyEmailOtp,
 } from "@/lib/supabase";
 
@@ -39,6 +40,20 @@ export function AuthGate({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+
+  async function handleGoogleLogin() {
+    setError(null);
+    setInfo(null);
+    setBusy(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not start Google Sign-In."
+      );
+      setBusy(false);
+    }
+  }
 
   async function handleSendOtp(e?: React.FormEvent) {
     e?.preventDefault();
@@ -118,15 +133,32 @@ export function AuthGate({
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Lock className="size-5 text-primary" />
-                Sign In with Email Code
+                Sign In to Your Care Account
               </CardTitle>
               <CardDescription>
-                Enter your email to get a free 6-digit verification code. After
-                signing in, create a patient care room or join with an invite
-                code.
+                Use Google (Gmail) or Email Code with the same email — both sign
+                into the same account and rooms.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              <Button
+                type="button"
+                size="lg"
+                disabled={busy}
+                onClick={() => void handleGoogleLogin()}
+                className="w-full"
+              >
+                Continue with Google (Gmail)
+              </Button>
+
+              <div className="relative flex items-center py-1">
+                <div className="grow border-t border-border" />
+                <span className="mx-3 text-xs font-semibold text-muted-foreground">
+                  OR EMAIL CODE
+                </span>
+                <div className="grow border-t border-border" />
+              </div>
+
               {!otpSent ? (
                 <form onSubmit={handleSendOtp} className="space-y-3">
                   <div className="space-y-1">
@@ -144,6 +176,7 @@ export function AuthGate({
                   </div>
                   <Button
                     type="submit"
+                    variant="outline"
                     size="lg"
                     disabled={busy}
                     className="w-full"
