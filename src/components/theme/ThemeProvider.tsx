@@ -10,7 +10,8 @@ import {
 } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { triggerHaptic } from "@/lib/native";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { isNativePlatform, triggerHaptic } from "@/lib/native";
 import { cn } from "@/lib/utils";
 
 export type ThemeMode = "light" | "dark" | "system";
@@ -80,7 +81,7 @@ function applyThemeToDocument(resolved: "light" | "dark") {
 
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute("content", resolved === "dark" ? "#09090b" : "#ffffff");
+    meta.setAttribute("content", resolved === "dark" ? "#061217" : "#0f766e");
   }
 }
 
@@ -103,6 +104,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     applyThemeToDocument(resolvedTheme);
   }, [resolvedTheme]);
+
+  useEffect(() => {
+    if (
+      typeof window !== "undefined" &&
+      "serviceWorker" in navigator &&
+      !isNativePlatform()
+    ) {
+      void navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, []);
 
   const setTheme = useCallback((next: ThemeMode) => {
     try {
@@ -165,30 +176,25 @@ export function ThemeModeSelector() {
   ];
 
   return (
-    <div className="grid grid-cols-3 gap-2">
+    <ToggleGroup
+      type="single"
+      value={theme}
+      onValueChange={(v) => {
+        if (!v) return;
+        setTheme(v as ThemeMode);
+        void triggerHaptic("light");
+      }}
+      className="grid grid-cols-3 gap-2"
+    >
       {options.map((opt) => {
         const Icon = opt.icon;
-        const active = theme === opt.id;
         return (
-          <button
-            key={opt.id}
-            type="button"
-            onClick={() => {
-              setTheme(opt.id);
-              void triggerHaptic("light");
-            }}
-            className={cn(
-              "inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-xs font-bold transition-colors",
-              active
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-card text-foreground hover:bg-secondary"
-            )}
-          >
+          <ToggleGroupItem key={opt.id} value={opt.id} className="w-full font-bold">
             <Icon className="size-4" />
             {opt.label}
-          </button>
+          </ToggleGroupItem>
         );
       })}
-    </div>
+    </ToggleGroup>
   );
 }
