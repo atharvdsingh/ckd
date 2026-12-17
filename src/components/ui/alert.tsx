@@ -7,14 +7,13 @@ const alertVariants = cva(
   {
     variants: {
       variant: {
-        default: "border-border bg-card text-foreground [&>svg]:text-primary",
-        info: "border-teal-200 bg-teal-50/90 text-teal-950 dark:border-teal-800/80 dark:bg-teal-950/50 dark:text-teal-100 [&>svg]:text-teal-600 dark:[&>svg]:text-teal-400",
-        success:
-          "border-emerald-200 bg-emerald-50/90 text-emerald-950 dark:border-emerald-800/80 dark:bg-emerald-950/50 dark:text-emerald-100 [&>svg]:text-emerald-600 dark:[&>svg]:text-emerald-400",
+        default: "border-border bg-card text-foreground [&>svg]:text-foreground",
+        info: "border-border bg-secondary/70 text-foreground [&>svg]:text-foreground",
+        success: "border-border bg-secondary/70 text-foreground [&>svg]:text-foreground",
         warning:
-          "border-amber-300 bg-amber-50/90 text-amber-950 dark:border-amber-800/80 dark:bg-amber-950/45 dark:text-amber-100 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400",
+          "border-amber-300 bg-amber-50/70 text-amber-950 dark:border-amber-800/80 dark:bg-amber-950/35 dark:text-amber-100 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400",
         destructive:
-          "border-rose-200 bg-rose-50/95 text-rose-950 dark:border-rose-900/80 dark:bg-rose-950/50 dark:text-rose-100 [&>svg]:text-rose-600 dark:[&>svg]:text-rose-400",
+          "border-red-200 bg-red-50/75 text-red-950 dark:border-red-900/80 dark:bg-red-950/40 dark:text-red-100 [&>svg]:text-red-600 dark:[&>svg]:text-red-400",
       },
     },
     defaultVariants: {

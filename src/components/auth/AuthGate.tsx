@@ -9,7 +9,6 @@ import {
   Droplets,
   Lock,
   Mail,
-  ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
@@ -106,43 +105,34 @@ export function AuthGate({
 
   return (
     <div className="min-h-dvh bg-background px-4 py-6 pt-safe pb-safe">
-      <div className="mx-auto flex w-full max-w-md flex-col gap-4">
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-teal-200/80 bg-gradient-to-br from-teal-700 via-teal-600 to-cyan-700 px-4 py-4 text-white shadow-md dark:border-teal-800/80 dark:from-teal-900 dark:via-teal-800 dark:to-cyan-950">
+      <div className="mx-auto flex w-full max-w-md flex-col gap-5">
+        <div className="flex items-center justify-between gap-3 border-b border-border pb-4">
           <div className="flex items-center gap-3">
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/25 backdrop-blur-xs">
-              <Droplets className="size-6" />
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+              <Droplets className="size-5" />
             </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-white">
+              <h1 className="text-lg font-bold tracking-tight text-foreground">
                 PD &amp; Kidney Care Log
               </h1>
-              <p className="text-xs text-teal-100">
-                CKD Stage 5 • Peritoneal Dialysis • Family Sync
+              <p className="text-xs text-muted-foreground">
+                CKD Stage 5 • Peritoneal Dialysis
               </p>
             </div>
           </div>
-          <ThemeToggle className="border-white/20 bg-white/10 text-white hover:bg-white/20" />
+          <ThemeToggle />
         </div>
 
-        <Alert variant="info">
-          <ShieldCheck />
-          <AlertTitle>Zero Email Sharing</AlertTitle>
-          <AlertDescription>
-            Your email is strictly used to authenticate your account. It is never
-            displayed to family members, invitees, or doctors.
-          </AlertDescription>
-        </Alert>
-
         {cloudConfigured ? (
-          <Card className="border-border shadow-sm">
+          <Card className="border-border">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Lock className="size-5 text-primary" />
-                Sign In to Your Care Account
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Lock className="size-4 text-foreground" />
+                Sign In to Continue
               </CardTitle>
               <CardDescription>
-                Use Google (Gmail) or Email Code with the same email — both sign
-                into the same account and rooms.
+                Google (Gmail) and Email Code with the same email sign into the
+                same account. Your email is never shown to family or doctors.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">

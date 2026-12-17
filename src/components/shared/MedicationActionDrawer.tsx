@@ -152,11 +152,11 @@ function MedicationActionForm({
                 className={cn(
                   "min-h-[44px] rounded-xl border text-sm font-bold transition-colors",
                   status === opt.value && opt.value === "TAKEN"
-                    ? "border-emerald-600 bg-emerald-600 text-white"
+                    ? "border-primary bg-primary text-primary-foreground"
                     : status === opt.value && opt.value === "SKIPPED"
-                      ? "border-red-600 bg-red-600 text-white"
+                      ? "border-destructive bg-destructive text-destructive-foreground"
                       : status === opt.value && opt.value === "DELAYED"
-                        ? "border-amber-600 bg-amber-500 text-white"
+                        ? "border-amber-600 bg-amber-600 text-white"
                         : "border-border bg-card text-foreground"
                 )}
               >

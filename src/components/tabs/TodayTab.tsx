@@ -732,7 +732,6 @@ export function TodayTab({
                     onClick={() =>
                       handleQuickTakeMedication(medication, doseTime, log)
                     }
-                    className="bg-emerald-600 text-white hover:bg-emerald-700"
                   >
                     <Check className="size-4" />
                     Taken
@@ -749,7 +748,7 @@ export function TodayTab({
                         initialStatus: "SKIPPED",
                       })
                     }
-                    className="border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
+                    className="hover:border-destructive/50 hover:text-destructive"
                   >
                     <X className="size-4" />
                     Skip
@@ -1063,20 +1062,18 @@ export function TodayTab({
         <Card
           className={cn(
             fluidRatio > 1
-              ? "border-amber-300 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/30"
-              : "border-sky-200/80 bg-gradient-to-br from-sky-50/70 to-card dark:border-sky-900/60 dark:from-sky-950/30 dark:to-card"
+              ? "border-amber-400 bg-amber-50/40 dark:border-amber-800 dark:bg-amber-950/25"
+              : "border-border bg-card"
           )}
         >
           <CardContent className="p-3.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-sky-900 dark:text-sky-200">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
               <span>Net Fluid Balance</span>
-              <span className="flex size-6 items-center justify-center rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
-                <Droplets className="size-3.5" />
-              </span>
+              <Droplets className="size-3.5 text-muted-foreground" />
             </div>
             <div
               className={cn(
-                "mt-1 text-xl font-extrabold tracking-tight",
+                "mt-1 text-xl font-bold tracking-tight",
                 summary.netFluidBalanceMl > 300
                   ? "text-amber-700 dark:text-amber-300"
                   : "text-foreground"
@@ -1094,11 +1091,9 @@ export function TodayTab({
               </div>
               <Progress
                 value={Math.min(100, fluidRatio * 100)}
-                className="h-1.5 bg-sky-200/70 dark:bg-sky-900/50"
+                className="h-1.5"
                 indicatorClassName={
-                  fluidRatio > 1
-                    ? "bg-amber-600 dark:bg-amber-500"
-                    : "bg-sky-600 dark:bg-sky-400"
+                  fluidRatio > 1 ? "bg-amber-600 dark:bg-amber-500" : undefined
                 }
               />
               <div>
@@ -1115,18 +1110,16 @@ export function TodayTab({
               ((summary.latestBp.systolic ?? 0) >= 160 ||
                 (summary.latestBp.diastolic ?? 0) >= 100 ||
                 (summary.latestBp.systolic ?? 120) <= 90)
-              ? "border-rose-300 bg-rose-50/60 dark:border-rose-900 dark:bg-rose-950/35"
-              : "border-rose-200/80 bg-gradient-to-br from-rose-50/60 to-card dark:border-rose-900/60 dark:from-rose-950/25 dark:to-card"
+              ? "border-destructive/60 bg-destructive/5"
+              : "border-border bg-card"
           )}
         >
           <CardContent className="p-3.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-rose-900 dark:text-rose-200">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
               <span>Latest BP</span>
-              <span className="flex size-6 items-center justify-center rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-300">
-                <HeartPulse className="size-3.5" />
-              </span>
+              <HeartPulse className="size-3.5 text-muted-foreground" />
             </div>
-            <div className="mt-1 text-xl font-extrabold tracking-tight text-foreground">
+            <div className="mt-1 text-xl font-bold tracking-tight text-foreground">
               {summary.latestBp
                 ? `${summary.latestBp.systolic}/${summary.latestBp.diastolic}`
                 : "--/--"}
@@ -1135,7 +1128,7 @@ export function TodayTab({
               {summary.latestBp ? (
                 <>
                   {summary.latestBp.pulse
-                    ? `Pulse ${summary.latestBp.pulse} bpm • `
+                    ? `${summary.latestBp.pulse} bpm • `
                     : ""}
                   {formatTimePill(summary.latestBp.recordedAt)}
                 </>
@@ -1146,15 +1139,13 @@ export function TodayTab({
           </CardContent>
         </Card>
 
-        <Card className="border-teal-200/80 bg-gradient-to-br from-teal-50/70 to-card dark:border-teal-900/60 dark:from-teal-950/30 dark:to-card">
+        <Card>
           <CardContent className="p-3.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-teal-900 dark:text-teal-200">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
               <span>Dry Weight</span>
-              <span className="flex size-6 items-center justify-center rounded-lg bg-teal-100 text-teal-700 dark:bg-teal-900/60 dark:text-teal-300">
-                <Scale className="size-3.5" />
-              </span>
+              <Scale className="size-3.5 text-muted-foreground" />
             </div>
-            <div className="mt-1 text-xl font-extrabold tracking-tight text-foreground">
+            <div className="mt-1 text-xl font-bold tracking-tight text-foreground">
               {summary.latestDryWeight?.weightKg !== undefined
                 ? `${summary.latestDryWeight.weightKg.toFixed(1)} kg`
                 : summary.latestAnyWeight?.weightKg !== undefined
@@ -1167,7 +1158,7 @@ export function TodayTab({
                   Target {profile.targetDryWeightKg.toFixed(1)} kg (
                   <span
                     className={cn(
-                      "font-bold",
+                      "font-semibold",
                       summary.weightDeltaKg > 1
                         ? "text-amber-700 dark:text-amber-300"
                         : "text-foreground"
@@ -1186,15 +1177,13 @@ export function TodayTab({
           </CardContent>
         </Card>
 
-        <Card className="border-violet-200/80 bg-gradient-to-br from-violet-50/70 to-card dark:border-violet-900/60 dark:from-violet-950/25 dark:to-card">
+        <Card>
           <CardContent className="p-3.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-violet-900 dark:text-violet-200">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
               <span>Medications</span>
-              <span className="flex size-6 items-center justify-center rounded-lg bg-violet-100 text-violet-700 dark:bg-violet-900/60 dark:text-violet-300">
-                <Pill className="size-3.5" />
-              </span>
+              <Pill className="size-3.5 text-muted-foreground" />
             </div>
-            <div className="mt-1 text-xl font-extrabold tracking-tight text-foreground">
+            <div className="mt-1 text-xl font-bold tracking-tight text-foreground">
               {summary.medTakenCount} / {summary.medTotalCount}
             </div>
             <div className="mt-1.5 space-y-1 text-[11px] leading-tight text-muted-foreground">
@@ -1203,12 +1192,11 @@ export function TodayTab({
                   value={Math.round(
                     (summary.medTakenCount / summary.medTotalCount) * 100
                   )}
-                  className="h-1.5 bg-violet-200/70 dark:bg-violet-900/50"
-                  indicatorClassName="bg-violet-600 dark:bg-violet-400"
+                  className="h-1.5"
                 />
               )}
               {summary.medSkippedCount > 0 ? (
-                <span className="font-semibold text-rose-700 dark:text-rose-300">
+                <span className="font-semibold text-destructive">
                   {summary.medSkippedCount} skipped today
                 </span>
               ) : summary.medTotalCount === 0 ? (
@@ -1291,15 +1279,9 @@ export function TodayTab({
           {/* Section 1: BP, Pulse (bpm), Weight & BM */}
           <section className="space-y-2.5">
             <div className="flex items-center justify-between gap-2 px-0.5">
-              <div>
-                <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-                  BP, Pulse (bpm) &amp; BM
-                </h2>
-                <p className="text-[11px] text-muted-foreground">
-                  Systolic / Diastolic BP, heart rate (bpm), Bowel Movement (BM)
-                  &amp; Dry/Wet Weight
-                </p>
-              </div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                BP, Pulse &amp; Bowel Movement
+              </h2>
               {summary.latestBowelMovement?.bowelMovement && (
                 <Badge
                   variant={
@@ -1361,14 +1343,9 @@ export function TodayTab({
                   </div>
 
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-foreground">
-                        Bowel Movement (BM)
-                      </span>
-                      <span className="text-muted-foreground">
-                        Tracks PD drain clearance
-                      </span>
-                    </div>
+                    <Label className="text-[11px]">
+                      Bowel Movement (BM)
+                    </Label>
                     <ToggleGroup
                       type="single"
                       value={quickBm ?? ""}
@@ -1441,15 +1418,9 @@ export function TodayTab({
           {/* Section 2: PD Fluid & Bag Measurement */}
           <section className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-              <div>
-                <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-                  Fluid &amp; PD Bag Measurement
-                </h2>
-                <p className="text-[11px] text-muted-foreground">
-                  Time, bag concentration (1.5%–4.25% / Ico), fill &amp; drain
-                  volumes, oral intake &amp; urine
-                </p>
-              </div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                PD Fluid &amp; Bags
+              </h2>
               {canEditLogs && (
                 <Button
                   size="sm"
@@ -1520,14 +1491,9 @@ export function TodayTab({
           {/* Section 3: Medications */}
           <section className="space-y-2.5">
             <div className="flex items-center justify-between gap-2 px-0.5">
-              <div>
-                <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
-                  Medications &amp; Doses
-                </h2>
-                <p className="text-[11px] text-muted-foreground">
-                  {summary.medTakenCount} of {summary.medTotalCount} taken today
-                </p>
-              </div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Medications ({summary.medTakenCount}/{summary.medTotalCount})
+              </h2>
               {summary.medSkippedCount > 0 && (
                 <Badge variant="destructive">
                   {summary.medSkippedCount} skipped

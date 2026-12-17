@@ -100,22 +100,21 @@ export default function DownloadPage() {
   return (
     <div className="min-h-dvh bg-background px-4 py-6 pt-safe pb-safe">
       <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-teal-200/80 bg-gradient-to-br from-teal-700 via-teal-600 to-cyan-700 px-4 py-4 text-white shadow-md dark:border-teal-800/80 dark:from-teal-900 dark:via-teal-800 dark:to-cyan-950">
+        <div className="flex items-center justify-between gap-3 border-b border-border pb-4">
           <div className="flex items-center gap-3">
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/25">
-              <Droplets className="size-6" />
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+              <Droplets className="size-5" />
             </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-white">
+              <h1 className="text-lg font-bold tracking-tight text-foreground">
                 PD &amp; Kidney Care Log
               </h1>
-              <p className="text-xs text-teal-100">
-                Use immediately in browser, install as phone app, or download
-                Android APK
+              <p className="text-xs text-muted-foreground">
+                Web App • Phone Home Screen • Android APK
               </p>
             </div>
           </div>
-          <ThemeToggle className="border-white/20 bg-white/10 text-white hover:bg-white/20" />
+          <ThemeToggle />
         </div>
 
         {/* Instant Web / PWA Use */}
@@ -143,7 +142,7 @@ export default function DownloadPage() {
                 variant="outline"
                 size="lg"
                 onClick={handleInstallPwa}
-                className="w-full border-primary/40 text-primary"
+                className="w-full"
               >
                 <Download className="size-4" />
                 Install App to Phone Home Screen

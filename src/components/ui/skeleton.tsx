@@ -2,15 +2,12 @@ import type { HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Shadcn skeleton placeholder for asynchronous loading views.
+ * Minimal monochrome shadcn skeleton placeholder.
  */
 function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn(
-        "animate-pulse rounded-xl bg-primary/10 dark:bg-primary/15",
-        className
-      )}
+      className={cn("animate-pulse rounded-xl bg-muted", className)}
       {...props}
     />
   );

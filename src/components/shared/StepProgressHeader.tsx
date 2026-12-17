@@ -11,7 +11,7 @@ export interface StepDefinition {
 }
 
 /**
- * Shared numbered step indicator + shadcn Progress bar for multi-step forms and drawers.
+ * Shared numbered step indicator + monochrome shadcn Progress bar.
  */
 export function StepProgressHeader({
   steps,
@@ -27,17 +27,17 @@ export function StepProgressHeader({
   const activeStep = steps.find((s) => s.id === currentStep) ?? steps[0];
 
   return (
-    <div className="space-y-2.5 rounded-2xl border border-border bg-secondary/45 p-3">
+    <div className="space-y-2.5 rounded-xl border border-border bg-secondary/40 p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="text-xs font-bold text-foreground">
           {currentStep}. {activeStep?.title}
         </div>
-        <Badge variant="default" className="text-[10px]">
-          Step {currentStep} of {total}
+        <Badge variant="outline" className="text-[10px]">
+          {currentStep} / {total}
         </Badge>
       </div>
 
-      <Progress value={pct} className="h-2" />
+      <Progress value={pct} className="h-1.5" />
 
       <div
         className="grid gap-1.5"
@@ -54,21 +54,21 @@ export function StepProgressHeader({
               disabled={!canClick}
               onClick={() => canClick && onSelectStep?.(step.id)}
               className={cn(
-                "flex min-h-[36px] items-center justify-center gap-1 rounded-xl border px-1.5 text-[11px] font-bold transition-all",
+                "flex min-h-[36px] items-center justify-center gap-1 rounded-lg border px-1.5 text-[11px] font-semibold transition-colors",
                 isCurrent
-                  ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                  ? "border-primary bg-primary text-primary-foreground"
                   : isDone
-                    ? "border-teal-300 bg-teal-100/80 text-teal-900 hover:bg-teal-200/70 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-200"
-                    : "border-border bg-card/70 text-muted-foreground opacity-75"
+                    ? "border-border bg-secondary text-foreground hover:bg-accent"
+                    : "border-border bg-card text-muted-foreground opacity-65"
               )}
             >
               <span
                 className={cn(
                   "flex size-4 shrink-0 items-center justify-center rounded-full text-[10px]",
                   isCurrent
-                    ? "bg-white/20 text-white"
+                    ? "bg-primary-foreground/20 text-primary-foreground"
                     : isDone
-                      ? "bg-teal-600 text-white"
+                      ? "bg-primary text-primary-foreground"
                       : "bg-muted text-muted-foreground"
                 )}
               >

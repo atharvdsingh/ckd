@@ -161,7 +161,7 @@ export function DoctorReportTab({
   return (
     <div className="space-y-4 pb-6">
       {/* Primary Export CTA */}
-      <Card className="border-teal-200/80 bg-gradient-to-br from-teal-50/90 via-card to-cyan-50/70 shadow-sm dark:border-teal-900/70 dark:from-teal-950/40 dark:via-card dark:to-cyan-950/30">
+      <Card className="border-border bg-card">
         <CardContent className="space-y-3 p-4">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -288,8 +288,8 @@ export function DoctorReportTab({
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-xl border border-rose-200/80 bg-rose-50/60 p-3 dark:border-rose-900/60 dark:bg-rose-950/25">
-              <div className="text-[11px] font-semibold text-rose-800 dark:text-rose-300">
+            <div className="rounded-xl border border-border bg-secondary/40 p-3">
+              <div className="text-[11px] font-medium text-muted-foreground">
                 Avg Blood Pressure
               </div>
               <div className="mt-0.5 text-lg font-extrabold text-foreground">
@@ -304,8 +304,8 @@ export function DoctorReportTab({
               </div>
             </div>
 
-            <div className="rounded-xl border border-teal-200/80 bg-teal-50/60 p-3 dark:border-teal-900/60 dark:bg-teal-950/25">
-              <div className="text-[11px] font-semibold text-teal-800 dark:text-teal-300">
+            <div className="rounded-xl border border-border bg-secondary/40 p-3">
+              <div className="text-[11px] font-medium text-muted-foreground">
                 Avg Dry Weight
               </div>
               <div className="mt-0.5 text-lg font-extrabold text-foreground">
@@ -320,8 +320,8 @@ export function DoctorReportTab({
               </div>
             </div>
 
-            <div className="rounded-xl border border-sky-200/80 bg-sky-50/60 p-3 dark:border-sky-900/60 dark:bg-sky-950/25">
-              <div className="text-[11px] font-semibold text-sky-800 dark:text-sky-300">
+            <div className="rounded-xl border border-border bg-secondary/40 p-3">
+              <div className="text-[11px] font-medium text-muted-foreground">
                 Avg Daily PD UF
               </div>
               <div className="mt-0.5 text-lg font-extrabold text-foreground">
@@ -334,8 +334,8 @@ export function DoctorReportTab({
               </div>
             </div>
 
-            <div className="rounded-xl border border-violet-200/80 bg-violet-50/60 p-3 dark:border-violet-900/60 dark:bg-violet-950/25">
-              <div className="text-[11px] font-semibold text-violet-800 dark:text-violet-300">
+            <div className="rounded-xl border border-border bg-secondary/40 p-3">
+              <div className="text-[11px] font-medium text-muted-foreground">
                 Med Adherence
               </div>
               <div className="mt-0.5 text-lg font-extrabold text-foreground">
@@ -552,11 +552,11 @@ export function DoctorReportTab({
               <Progress
                 value={med.adherencePct}
                 indicatorClassName={
-                  med.adherencePct >= 90
-                    ? "bg-emerald-600 dark:bg-emerald-500"
-                    : med.adherencePct >= 75
+                  med.adherencePct < 75
+                    ? "bg-destructive"
+                    : med.adherencePct < 90
                       ? "bg-amber-500"
-                      : "bg-rose-600"
+                      : undefined
                 }
               />
 

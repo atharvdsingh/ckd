@@ -333,7 +333,7 @@ export function AppShell() {
         <div className="border-b border-border bg-card px-4 py-3">
           <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex size-10 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-cyan-700 text-white shadow-sm">
+              <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
                 <Droplets className="size-5 animate-pulse" />
               </div>
               <div className="space-y-1.5">
@@ -407,7 +407,7 @@ export function AppShell() {
   if (dbResult.status === "error" || !dbState) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-8 pt-safe pb-safe">
-        <Card className="w-full max-w-md border-rose-200 dark:border-rose-900">
+        <Card className="w-full max-w-md border-destructive/40">
           <CardContent className="space-y-4 p-5">
             <Alert variant="destructive">
               <AlertTriangle />
@@ -525,7 +525,7 @@ export function AppShell() {
             <div className="min-w-0">
               <div className="flex items-center gap-1 text-base font-bold leading-tight text-foreground">
                 <span className="truncate">{profile.fullName}</span>
-                <ChevronDown className="size-4 shrink-0 text-primary" />
+                <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
               </div>
               <div className="text-[11px] font-medium text-muted-foreground">
                 Dry Wt {profile.targetDryWeightKg.toFixed(1)} kg •{" "}
