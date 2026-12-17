@@ -8,10 +8,12 @@ import {
   CheckCircle2,
   Download,
   Droplets,
+  Info,
   KeyRound,
   Smartphone,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -35,6 +37,8 @@ export default function DownloadPage() {
   const [installPrompt, setInstallPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [installedMsg, setInstalledMsg] = useState<string | null>(null);
+  const [apkChecking, setApkChecking] = useState(false);
+  const [apkNotice, setApkNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -61,6 +65,37 @@ export default function DownloadPage() {
   }
 
   const apkUrl = getApkDownloadUrl();
+
+  async function handleDownloadApk() {
+    setApkNotice(null);
+    if (apkUrl.startsWith("/")) {
+      setApkChecking(true);
+      try {
+        const res = await fetch(apkUrl, { method: "HEAD" });
+        const contentType = res.headers.get("content-type") ?? "";
+        if (!res.ok || contentType.includes("text/html")) {
+          setApkNotice(
+            "The standalone Android APK file is not built/uploaded yet. Use the installed PD Care Log app on your phone home screen right now (or tap Open Web App Right Now above)."
+          );
+          return;
+        }
+      } catch {
+        setApkNotice(
+          "Could not verify the APK download right now. Please use the installed phone app or web app above."
+        );
+        return;
+      } finally {
+        setApkChecking(false);
+      }
+    }
+
+    const link = document.createElement("a");
+    link.href = apkUrl;
+    link.download = "pd-kidney-care.apk";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
 
   return (
     <div className="min-h-dvh bg-background px-4 py-6 pt-safe pb-safe">
@@ -143,20 +178,30 @@ export default function DownloadPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <a
-              href={apkUrl}
-              download="pd-kidney-care.apk"
-              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-border bg-secondary px-5 text-sm font-bold text-foreground hover:bg-accent"
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              loading={apkChecking}
+              loadingText="Checking APK..."
+              onClick={() => void handleDownloadApk()}
+              className="w-full"
             >
               <Download className="size-4" />
               Download Android APK
-            </a>
+            </Button>
+            {apkNotice && (
+              <Alert variant="info">
+                <Info />
+                <AlertTitle>APK Not Uploaded Yet</AlertTitle>
+                <AlertDescription>{apkNotice}</AlertDescription>
+              </Alert>
+            )}
             <p className="text-[11px] leading-snug text-muted-foreground">
-              Host your signed release APK at{" "}
-              <code>public/downloads/pd-kidney-care.apk</code> (or set{" "}
-              <code>NEXT_PUBLIC_APK_DOWNLOAD_URL</code> to a GitHub Release
-              link). On Android, allow &ldquo;Install unknown apps&rdquo; for
-              your browser when prompted.
+              Optional: Once an Android APK is built in Android Studio and
+              hosted at <code>public/downloads/pd-kidney-care.apk</code> (or{" "}
+              <code>NEXT_PUBLIC_APK_DOWNLOAD_URL</code>), this button downloads
+              it directly.
             </p>
           </CardContent>
         </Card>
