@@ -91,10 +91,13 @@ export async function sendEmailOtp(email: string): Promise<void> {
   if (!supabase) {
     throw new Error("Supabase is not configured yet.");
   }
+  const emailRedirectTo =
+    typeof window !== "undefined" ? `${window.location.origin}/` : undefined;
   const { error } = await supabase.auth.signInWithOtp({
     email: email.trim(),
     options: {
       shouldCreateUser: true,
+      emailRedirectTo,
     },
   });
   if (error) throw error;
