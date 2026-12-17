@@ -62,6 +62,29 @@ export async function signInWithGoogle(): Promise<void> {
     throw new Error("Supabase is not configured yet.");
   }
 
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/settings`, {
+      headers: { apikey: supabaseAnonKey },
+    });
+    if (res.ok) {
+      const settings = (await res.json()) as {
+        external?: { google?: boolean };
+      };
+      if (settings.external?.google === false) {
+        throw new Error(
+          "Google Sign-In is not enabled in Supabase yet. Use Email Login Code below right now, or enable Authentication → Providers → Google in Supabase."
+        );
+      }
+    }
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      err.message.includes("not enabled in Supabase")
+    ) {
+      throw err;
+    }
+  }
+
   if (isNativePlatform()) {
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: "google",
