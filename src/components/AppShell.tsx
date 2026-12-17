@@ -12,6 +12,7 @@ import {
   Droplets,
   FileBarChart2,
   RefreshCw,
+  RotateCcw,
   SlidersHorizontal,
   X,
 } from "lucide-react";
@@ -69,6 +70,7 @@ export function AppShell() {
   const [syncingNow, setSyncingNow] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [loadingSlow, setLoadingSlow] = useState(false);
 
   useEffect(() => {
     const cleanBack = registerAndroidBackButtonListener();
@@ -98,27 +100,41 @@ export function AppShell() {
     if (!supabase) return;
 
     let mounted = true;
+    const watchdogId = setTimeout(() => {
+      if (mounted) setAuthReady(true);
+    }, 3500);
+
     void supabase.auth
       .getSession()
-      .then(async ({ data, error }) => {
+      .then(({ data, error }) => {
         if (!mounted) return;
         if (error) {
           setAuthError(formatAppError(error, "Could not restore your session."));
         }
         const nextUser = data.session?.user ?? null;
         setUser(nextUser);
-        if (nextUser) {
-          try {
-            await fetchAndCacheUserRooms(nextUser.id);
-          } catch {
-            // Cached rooms in IndexedDB remain available offline
-          }
-        }
         setAuthReady(true);
+        if (nextUser) {
+          setTimeout(() => {
+            if (!mounted) return;
+            void fetchAndCacheUserRooms(nextUser.id).catch((err) => {
+              if (mounted) {
+                setSyncError(
+                  formatAppError(
+                    err,
+                    "Showing locally cached care rooms while offline."
+                  )
+                );
+              }
+            });
+          }, 0);
+        }
       })
       .catch((err) => {
         if (!mounted) return;
-        setAuthError(formatAppError(err, "Unable to reach authentication service."));
+        setAuthError(
+          formatAppError(err, "Unable to reach authentication service.")
+        );
         setAuthReady(true);
       });
 
@@ -126,90 +142,116 @@ export function AppShell() {
       (_event, session) => {
         const nextUser = session?.user ?? null;
         setUser(nextUser);
+        setAuthReady(true);
         if (nextUser) {
           setAuthError(null);
-          void fetchAndCacheUserRooms(nextUser.id).catch(() => {});
+          setTimeout(() => {
+            if (!mounted) return;
+            void fetchAndCacheUserRooms(nextUser.id).catch(() => {});
+          }, 0);
         }
-        setAuthReady(true);
       }
     );
 
     return () => {
       mounted = false;
+      clearTimeout(watchdogId);
       sub.subscription.unsubscribe();
     };
   }, [cloudConfigured]);
 
-  const dbState = useLiveQuery(async () => {
-    const [
-      patientProfile,
-      roomMemberships,
-      scheduleSlots,
-      pdLogs,
-      vitalLogs,
-      fluidLogs,
-      medications,
-      medicationDoseTimes,
-      medicationLogs,
-      activePatientIdMeta,
-      caregiverAlarmsMeta,
-    ] = await Promise.all([
-      db.patientProfile.toArray(),
-      db.roomMemberships.toArray(),
-      db.scheduleSlots.toArray(),
-      db.pdLogs.toArray(),
-      db.vitalLogs.toArray(),
-      db.fluidLogs.toArray(),
-      db.medications.toArray(),
-      db.medicationDoseTimes.toArray(),
-      db.medicationLogs.toArray(),
-      getAppMeta("activePatientId"),
-      getAppMeta("caregiverAlarmsOptIn"),
-    ]);
+  const dbResult = useLiveQuery(async () => {
+    try {
+      const [
+        patientProfile,
+        roomMemberships,
+        scheduleSlots,
+        pdLogs,
+        vitalLogs,
+        fluidLogs,
+        medications,
+        medicationDoseTimes,
+        medicationLogs,
+        activePatientIdMeta,
+        caregiverAlarmsMeta,
+      ] = await Promise.all([
+        db.patientProfile.toArray(),
+        db.roomMemberships.toArray(),
+        db.scheduleSlots.toArray(),
+        db.pdLogs.toArray(),
+        db.vitalLogs.toArray(),
+        db.fluidLogs.toArray(),
+        db.medications.toArray(),
+        db.medicationDoseTimes.toArray(),
+        db.medicationLogs.toArray(),
+        getAppMeta("activePatientId"),
+        getAppMeta("caregiverAlarmsOptIn"),
+      ]);
 
-    const visibleProfiles = patientProfile.filter((p) => !p.deletedAt);
-    const activeId =
-      activePatientIdMeta &&
-      visibleProfiles.some((p) => p.id === activePatientIdMeta)
-        ? activePatientIdMeta
-        : (visibleProfiles[0]?.id ?? null);
+      const visibleProfiles = patientProfile.filter((p) => !p.deletedAt);
+      const activeId =
+        activePatientIdMeta &&
+        visibleProfiles.some((p) => p.id === activePatientIdMeta)
+          ? activePatientIdMeta
+          : (visibleProfiles[0]?.id ?? null);
 
-    const activeProfile = activeId
-      ? (visibleProfiles.find((p) => p.id === activeId) ?? null)
-      : null;
+      const activeProfile = activeId
+        ? (visibleProfiles.find((p) => p.id === activeId) ?? null)
+        : null;
 
-    const filterPatient = <
-      T extends { patientId?: string; deletedAt?: string | null },
-    >(
-      rows: T[]
-    ) =>
-      rows.filter(
-        (r) => !r.deletedAt && (!activeId || !r.patientId || r.patientId === activeId)
-      );
+      const filterPatient = <
+        T extends { patientId?: string; deletedAt?: string | null },
+      >(
+        rows: T[]
+      ) =>
+        rows.filter(
+          (r) =>
+            !r.deletedAt && (!activeId || !r.patientId || r.patientId === activeId)
+        );
 
-    const records: AllDatabaseRecords = {
-      patientProfile: visibleProfiles,
-      scheduleSlots: filterPatient(scheduleSlots),
-      pdLogs: filterPatient(pdLogs),
-      vitalLogs: filterPatient(vitalLogs),
-      fluidLogs: filterPatient(fluidLogs),
-      medications: filterPatient(medications),
-      medicationDoseTimes: filterPatient(medicationDoseTimes),
-      medicationLogs: filterPatient(medicationLogs),
-    };
+      const records: AllDatabaseRecords = {
+        patientProfile: visibleProfiles,
+        scheduleSlots: filterPatient(scheduleSlots),
+        pdLogs: filterPatient(pdLogs),
+        vitalLogs: filterPatient(vitalLogs),
+        fluidLogs: filterPatient(fluidLogs),
+        medications: filterPatient(medications),
+        medicationDoseTimes: filterPatient(medicationDoseTimes),
+        medicationLogs: filterPatient(medicationLogs),
+      };
 
-    const membership = activeId
-      ? (roomMemberships.find((m) => m.patientId === activeId) ?? null)
-      : null;
+      const membership = activeId
+        ? (roomMemberships.find((m) => m.patientId === activeId) ?? null)
+        : null;
 
-    return {
-      activeProfile,
-      membership,
-      roomMemberships,
-      records,
-      caregiverAlarmsOptIn: caregiverAlarmsMeta === "true",
-    };
+      return {
+        status: "ok" as const,
+        activeProfile,
+        membership,
+        roomMemberships,
+        records,
+        caregiverAlarmsOptIn: caregiverAlarmsMeta === "true",
+      };
+    } catch (err) {
+      return {
+        status: "error" as const,
+        error: formatAppError(
+          err,
+          "Local browser storage could not be opened."
+        ),
+      };
+    }
   }, []);
+
+  useEffect(() => {
+    if (authReady && dbResult !== undefined) return;
+    const timer = setTimeout(() => {
+      setLoadingSlow(true);
+    }, 3500);
+    return () => clearTimeout(timer);
+  }, [authReady, dbResult]);
+
+  const dbState = dbResult?.status === "ok" ? dbResult : null;
 
   const isCloudMode = cloudConfigured && Boolean(user);
 
@@ -285,7 +327,7 @@ export function AppShell() {
     };
   }, [actor]);
 
-  if (!authReady || dbState === undefined) {
+  if (!authReady || dbResult === undefined) {
     return (
       <div className="min-h-dvh bg-background pt-safe pb-safe">
         <div className="border-b border-border bg-card px-4 py-3">
@@ -320,7 +362,83 @@ export function AppShell() {
           <p className="text-center text-xs font-medium text-muted-foreground">
             Loading your care workspace...
           </p>
+          {loadingSlow && (
+            <div className="flex flex-col items-center gap-2 pt-1">
+              <p className="text-center text-[11px] text-muted-foreground">
+                Taking longer than expected on this device.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setAuthReady(true)}
+                >
+                  Skip Wait
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      await db.delete();
+                    } catch {
+                      // Ignore delete failure
+                    }
+                    window.location.reload();
+                  }}
+                >
+                  Reset Cache
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => window.location.reload()}
+                >
+                  <RotateCcw className="size-3.5" />
+                  Reload App
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
+      </div>
+    );
+  }
+
+  if (dbResult.status === "error" || !dbState) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-background px-4 py-8 pt-safe pb-safe">
+        <Card className="w-full max-w-md border-rose-200 dark:border-rose-900">
+          <CardContent className="space-y-4 p-5">
+            <Alert variant="destructive">
+              <AlertTriangle />
+              <AlertTitle>Local Database Error</AlertTitle>
+              <AlertDescription>
+                {dbResult.status === "error"
+                  ? dbResult.error
+                  : "Local device storage could not be initialized."}
+              </AlertDescription>
+            </Alert>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    await db.delete();
+                  } catch {
+                    // Ignore delete failure
+                  }
+                  window.location.reload();
+                }}
+              >
+                Reset Local Cache
+              </Button>
+              <Button onClick={() => window.location.reload()}>
+                <RotateCcw className="size-4" />
+                Reload App
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     );
   }

@@ -1,4 +1,4 @@
-const CACHE_NAME = "pd-care-shell-v1";
+const CACHE_NAME = "pd-care-shell-v2";
 const PRECACHE_URLS = [
   "/",
   "/download",
@@ -35,9 +35,11 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
+  if (req.cache === "only-if-cached" && req.mode !== "same-origin") return;
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname === "/sw.js") return;
 
   event.respondWith(
     fetch(req)
