@@ -3,6 +3,9 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Bell,
   BellOff,
   CheckCircle2,
@@ -23,7 +26,9 @@ import {
   User,
 } from "lucide-react";
 import { RoomSharingCard } from "@/components/rooms/RoomSharingCard";
+import { StepProgressHeader } from "@/components/shared/StepProgressHeader";
 import { ThemeModeSelector } from "@/components/theme/ThemeProvider";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,13 +58,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import {
-  createId,
-  db,
-  exportBackupJson,
-  importBackupJson,
-  seedSampleData,
-} from "@/lib/db";
+import { createId, db, exportBackupJson, importBackupJson, seedSampleData } from "@/lib/db";
+import { formatAppError } from "@/lib/errors";
 import { isNativePlatform, triggerHaptic } from "@/lib/native";
 import {
   syncRoutineNotifications,
@@ -80,6 +80,16 @@ import {
 import { cn } from "@/lib/utils";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
+
+const PD_SLOT_STEPS = [
+  { id: 1, title: "Slot Info" },
+  { id: 2, title: "Bag & Time" },
+] as const;
+
+const MED_STEPS = [
+  { id: 1, title: "Medicine" },
+  { id: 2, title: "Schedule" },
+] as const;
 
 function PatientSettingsCard({
   profile,
@@ -352,6 +362,8 @@ export function RoutineTab({
 
   // Add / Edit PD Slot Drawer
   const [pdSlotDrawerOpen, setPdSlotDrawerOpen] = useState(false);
+  const [pdSlotStep, setPdSlotStep] = useState<1 | 2>(1);
+  const [pdSlotError, setPdSlotError] = useState<string | null>(null);
   const [editingSlot, setEditingSlot] = useState<ScheduleSlot | null>(null);
   const [slotTypeDraft, setSlotTypeDraft] = useState<
     "CAPD_EXCHANGE" | "APD_SESSION"
@@ -365,6 +377,8 @@ export function RoutineTab({
 
   // Add / Edit Medicine Drawer
   const [medDrawerOpen, setMedDrawerOpen] = useState(false);
+  const [medStep, setMedStep] = useState<1 | 2>(1);
+  const [medError, setMedError] = useState<string | null>(null);
   const [editingMed, setEditingMed] = useState<Medication | null>(null);
   const [medNameDraft, setMedNameDraft] = useState("");
   const [medDosageDraft, setMedDosageDraft] = useState("");
@@ -394,6 +408,8 @@ export function RoutineTab({
   function openAddPdSlot() {
     if (!isOwner) return;
     setEditingSlot(null);
+    setPdSlotStep(1);
+    setPdSlotError(null);
     const defaultType =
       profile.pdMode === "APD" ? "APD_SESSION" : "CAPD_EXCHANGE";
     setSlotTypeDraft(defaultType);
@@ -410,6 +426,8 @@ export function RoutineTab({
   function openEditPdSlot(slot: ScheduleSlot) {
     if (!isOwner) return;
     setEditingSlot(slot);
+    setPdSlotStep(1);
+    setPdSlotError(null);
     setSlotTypeDraft(
       slot.slotType === "APD_SESSION" ? "APD_SESSION" : "CAPD_EXCHANGE"
     );
@@ -423,29 +441,34 @@ export function RoutineTab({
 
   async function handleSavePdSlot() {
     if (!isOwner) return;
+    setPdSlotError(null);
     const fill = Number(slotFillDraft) || 2000;
-    const nowIso = new Date().toISOString();
-    const record: ScheduleSlot = {
-      id: editingSlot?.id ?? createId(),
-      patientId: profile.id,
-      slotType: slotTypeDraft,
-      label:
-        slotLabelDraft.trim() ||
-        (slotTypeDraft === "APD_SESSION" ? "APD Session" : "PD Exchange"),
-      scheduledTime: slotTimeDraft || "08:00",
-      reminderEnabled: slotReminderDraft,
-      defaultDextrose: slotDextroseDraft,
-      defaultFillMl: Math.round(fill),
-      sortOrder: editingSlot?.sortOrder ?? records.scheduleSlots.length + 1,
-      isActive: true,
-      updatedAt: nowIso,
-      deletedAt: null,
-      syncStatus: "pending",
-    };
-    await db.scheduleSlots.put(record);
-    await refreshNotifications();
-    await triggerHaptic("success");
-    setPdSlotDrawerOpen(false);
+    try {
+      const nowIso = new Date().toISOString();
+      const record: ScheduleSlot = {
+        id: editingSlot?.id ?? createId(),
+        patientId: profile.id,
+        slotType: slotTypeDraft,
+        label:
+          slotLabelDraft.trim() ||
+          (slotTypeDraft === "APD_SESSION" ? "APD Session" : "PD Exchange"),
+        scheduledTime: slotTimeDraft || "08:00",
+        reminderEnabled: slotReminderDraft,
+        defaultDextrose: slotDextroseDraft,
+        defaultFillMl: Math.round(fill),
+        sortOrder: editingSlot?.sortOrder ?? records.scheduleSlots.length + 1,
+        isActive: true,
+        updatedAt: nowIso,
+        deletedAt: null,
+        syncStatus: "pending",
+      };
+      await db.scheduleSlots.put(record);
+      await refreshNotifications();
+      await triggerHaptic("success");
+      setPdSlotDrawerOpen(false);
+    } catch (err) {
+      setPdSlotError(formatAppError(err, "Could not save PD schedule slot."));
+    }
   }
 
   async function handleUpdateSlotField(
@@ -490,6 +513,8 @@ export function RoutineTab({
   function openAddMed() {
     if (!isOwner) return;
     setEditingMed(null);
+    setMedStep(1);
+    setMedError(null);
     setMedNameDraft("");
     setMedDosageDraft("");
     setMedCategoryDraft("BP");
@@ -501,6 +526,8 @@ export function RoutineTab({
   function openEditMed(med: Medication) {
     if (!isOwner) return;
     setEditingMed(med);
+    setMedStep(1);
+    setMedError(null);
     setMedNameDraft(med.name);
     setMedDosageDraft(med.dosage);
     setMedCategoryDraft(med.category);
@@ -509,45 +536,55 @@ export function RoutineTab({
   }
 
   async function handleSaveMed() {
-    if (!isOwner || !medNameDraft.trim()) return;
-    const nowIso = new Date().toISOString();
-    if (editingMed) {
-      await db.medications.update(editingMed.id, {
-        name: medNameDraft.trim(),
-        dosage: medDosageDraft.trim() || "1 tab",
-        category: medCategoryDraft,
-        instructions: medInstructionsDraft.trim() || undefined,
-        updatedAt: nowIso,
-        syncStatus: "pending",
-      });
-    } else {
-      const medId = createId();
-      await db.medications.put({
-        id: medId,
-        patientId: profile.id,
-        name: medNameDraft.trim(),
-        dosage: medDosageDraft.trim() || "1 tab",
-        category: medCategoryDraft,
-        instructions: medInstructionsDraft.trim() || undefined,
-        isActive: true,
-        updatedAt: nowIso,
-        deletedAt: null,
-        syncStatus: "pending",
-      });
-      await db.medicationDoseTimes.put({
-        id: createId(),
-        patientId: profile.id,
-        medicationId: medId,
-        scheduledTime: medInitialTimeDraft || "08:30",
-        reminderEnabled: true,
-        updatedAt: nowIso,
-        deletedAt: null,
-        syncStatus: "pending",
-      });
+    if (!isOwner) return;
+    setMedError(null);
+    if (!medNameDraft.trim()) {
+      setMedError("Please enter a medicine name.");
+      setMedStep(1);
+      return;
     }
-    await refreshNotifications();
-    await triggerHaptic("success");
-    setMedDrawerOpen(false);
+    try {
+      const nowIso = new Date().toISOString();
+      if (editingMed) {
+        await db.medications.update(editingMed.id, {
+          name: medNameDraft.trim(),
+          dosage: medDosageDraft.trim() || "1 tab",
+          category: medCategoryDraft,
+          instructions: medInstructionsDraft.trim() || undefined,
+          updatedAt: nowIso,
+          syncStatus: "pending",
+        });
+      } else {
+        const medId = createId();
+        await db.medications.put({
+          id: medId,
+          patientId: profile.id,
+          name: medNameDraft.trim(),
+          dosage: medDosageDraft.trim() || "1 tab",
+          category: medCategoryDraft,
+          instructions: medInstructionsDraft.trim() || undefined,
+          isActive: true,
+          updatedAt: nowIso,
+          deletedAt: null,
+          syncStatus: "pending",
+        });
+        await db.medicationDoseTimes.put({
+          id: createId(),
+          patientId: profile.id,
+          medicationId: medId,
+          scheduledTime: medInitialTimeDraft || "08:30",
+          reminderEnabled: true,
+          updatedAt: nowIso,
+          deletedAt: null,
+          syncStatus: "pending",
+        });
+      }
+      await refreshNotifications();
+      await triggerHaptic("success");
+      setMedDrawerOpen(false);
+    } catch (err) {
+      setMedError(formatAppError(err, "Could not save medication."));
+    }
   }
 
   async function handleDeleteMed(med: Medication) {
@@ -1186,108 +1223,170 @@ export function RoutineTab({
         onOpenChange={(o) => !o && setPdSlotDrawerOpen(false)}
       >
         <DrawerContent>
-          <DrawerHeader>
-            <DrawerTitle>
-              {editingSlot ? "Edit PD Slot" : "Add PD Schedule Slot"}
-            </DrawerTitle>
-            <DrawerDescription>
-              Configure scheduled time, solution strength, and default fill
-              volume.
-            </DrawerDescription>
+          <DrawerHeader className="space-y-3">
+            <div>
+              <DrawerTitle>
+                {editingSlot ? "Edit PD Slot" : "Add PD Schedule Slot"}
+              </DrawerTitle>
+              <DrawerDescription>
+                Step 1 sets slot type &amp; name; Step 2 sets time, concentration,
+                and alarm.
+              </DrawerDescription>
+            </div>
+            <StepProgressHeader
+              steps={PD_SLOT_STEPS}
+              currentStep={pdSlotStep}
+              onSelectStep={(s) => {
+                setPdSlotError(null);
+                setPdSlotStep(s as 1 | 2);
+              }}
+            />
           </DrawerHeader>
 
           <div className="space-y-3 py-2">
-            <div className="grid grid-cols-2 gap-2">
-              {(["CAPD_EXCHANGE", "APD_SESSION"] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => {
-                    setSlotTypeDraft(st);
-                    if (!editingSlot) {
-                      setSlotFillDraft(st === "APD_SESSION" ? "10000" : "2000");
-                    }
-                  }}
-                  className={cn(
-                    "min-h-[44px] rounded-xl border text-xs font-bold",
-                    slotTypeDraft === st
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-foreground"
-                  )}
-                >
-                  {st === "CAPD_EXCHANGE" ? "CAPD Exchange" : "APD Cycler"}
-                </button>
-              ))}
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="slot-label">Slot Label</Label>
-              <Input
-                id="slot-label"
-                value={slotLabelDraft}
-                onChange={(e) => setSlotLabelDraft(e.target.value)}
-                placeholder="e.g. Afternoon Exchange"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="slot-time">Scheduled Time</Label>
-                <Input
-                  id="slot-time"
-                  type="time"
-                  value={slotTimeDraft}
-                  onChange={(e) => setSlotTimeDraft(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="slot-fill">Default Fill (ml)</Label>
-                <Input
-                  id="slot-fill"
-                  type="number"
-                  inputMode="numeric"
-                  value={slotFillDraft}
-                  onChange={(e) => setSlotFillDraft(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <Label>Default Dextrose</Label>
-              <div className="grid grid-cols-4 gap-2">
-                {SOLUTION_TYPES.map((dex) => (
-                  <button
-                    key={dex}
-                    type="button"
-                    onClick={() => setSlotDextroseDraft(dex)}
-                    className={cn(
-                      "min-h-[44px] rounded-xl border text-xs font-bold",
-                      slotDextroseDraft === dex
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-card text-foreground"
-                    )}
+            {pdSlotStep === 1 && (
+              <>
+                <div className="space-y-1">
+                  <Label>Slot Modality</Label>
+                  <ToggleGroup
+                    type="single"
+                    value={slotTypeDraft}
+                    onValueChange={(v) => {
+                      if (!v) return;
+                      const st = v as "CAPD_EXCHANGE" | "APD_SESSION";
+                      setSlotTypeDraft(st);
+                      if (!editingSlot) {
+                        setSlotFillDraft(st === "APD_SESSION" ? "10000" : "2000");
+                      }
+                    }}
+                    className="grid grid-cols-2 gap-2"
                   >
-                    {dex}
-                  </button>
-                ))}
-              </div>
-            </div>
+                    <ToggleGroupItem
+                      value="CAPD_EXCHANGE"
+                      className="w-full font-bold"
+                    >
+                      CAPD Exchange
+                    </ToggleGroupItem>
+                    <ToggleGroupItem
+                      value="APD_SESSION"
+                      className="w-full font-bold"
+                    >
+                      APD Cycler
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
 
-            <label className="flex min-h-[44px] items-center justify-between rounded-xl border border-border px-3">
-              <span className="text-sm font-semibold">
-                Enable Daily Alarm Reminder
-              </span>
-              <Switch
-                checked={slotReminderDraft}
-                onCheckedChange={setSlotReminderDraft}
-              />
-            </label>
+                <div className="space-y-1">
+                  <Label htmlFor="slot-label">Slot Label</Label>
+                  <Input
+                    id="slot-label"
+                    value={slotLabelDraft}
+                    onChange={(e) => setSlotLabelDraft(e.target.value)}
+                    placeholder="e.g. Afternoon Exchange"
+                  />
+                </div>
+              </>
+            )}
+
+            {pdSlotStep === 2 && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="slot-time">Scheduled Time</Label>
+                    <Input
+                      id="slot-time"
+                      type="time"
+                      value={slotTimeDraft}
+                      onChange={(e) => setSlotTimeDraft(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="slot-fill">Default Fill (ml)</Label>
+                    <Input
+                      id="slot-fill"
+                      type="number"
+                      inputMode="numeric"
+                      value={slotFillDraft}
+                      onChange={(e) => setSlotFillDraft(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <Label>Default Dextrose</Label>
+                  <ToggleGroup
+                    type="single"
+                    value={slotDextroseDraft}
+                    onValueChange={(v) => {
+                      if (v) setSlotDextroseDraft(v as SolutionType);
+                    }}
+                    className="grid grid-cols-4 gap-2"
+                  >
+                    {SOLUTION_TYPES.map((dex) => (
+                      <ToggleGroupItem
+                        key={dex}
+                        value={dex}
+                        className="w-full font-bold"
+                      >
+                        {dex}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </div>
+
+                <label className="flex min-h-[44px] items-center justify-between rounded-xl border border-border px-3">
+                  <span className="text-sm font-semibold">
+                    Enable Daily Alarm Reminder
+                  </span>
+                  <Switch
+                    checked={slotReminderDraft}
+                    onCheckedChange={setSlotReminderDraft}
+                  />
+                </label>
+              </>
+            )}
+
+            {pdSlotError && (
+              <Alert variant="destructive">
+                <AlertTriangle />
+                <AlertDescription>{pdSlotError}</AlertDescription>
+              </Alert>
+            )}
           </div>
 
           <DrawerFooter>
-            <Button size="lg" onClick={handleSavePdSlot}>
-              Save PD Slot
-            </Button>
+            {pdSlotStep === 1 ? (
+              <Button
+                size="lg"
+                onClick={() => {
+                  setPdSlotError(null);
+                  if (!slotLabelDraft.trim()) {
+                    setPdSlotError("Please enter a slot name (e.g. Afternoon Exchange).");
+                    return;
+                  }
+                  setPdSlotStep(2);
+                }}
+              >
+                Save &amp; Next (1/2)
+                <ArrowRight className="size-4" />
+              </Button>
+            ) : (
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setPdSlotError(null);
+                    setPdSlotStep(1);
+                  }}
+                >
+                  <ArrowLeft className="size-4" />
+                  Back
+                </Button>
+                <Button size="lg" onClick={handleSavePdSlot} className="flex-1">
+                  Save PD Slot
+                </Button>
+              </div>
+            )}
             <Button
               variant="ghost"
               onClick={() => setPdSlotDrawerOpen(false)}
@@ -1304,86 +1403,135 @@ export function RoutineTab({
         onOpenChange={(o) => !o && setMedDrawerOpen(false)}
       >
         <DrawerContent>
-          <DrawerHeader>
-            <DrawerTitle>
-              {editingMed ? "Edit Medicine" : "Add Medicine"}
-            </DrawerTitle>
-            <DrawerDescription>
-              Add each scheduled dose time individually inside the medicine card
-              after saving.
-            </DrawerDescription>
+          <DrawerHeader className="space-y-3">
+            <div>
+              <DrawerTitle>
+                {editingMed ? "Edit Medicine" : "Add Medicine"}
+              </DrawerTitle>
+              <DrawerDescription>
+                Step 1 enters medicine details; Step 2 sets category, time, and
+                instructions.
+              </DrawerDescription>
+            </div>
+            <StepProgressHeader
+              steps={MED_STEPS}
+              currentStep={medStep}
+              onSelectStep={(s) => {
+                setMedError(null);
+                setMedStep(s as 1 | 2);
+              }}
+            />
           </DrawerHeader>
 
           <div className="space-y-3 py-2">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="med-name">Medicine Name</Label>
-                <Input
-                  id="med-name"
-                  placeholder="e.g. Amlodipine"
-                  value={medNameDraft}
-                  onChange={(e) => setMedNameDraft(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="med-dosage">Dosage</Label>
-                <Input
-                  id="med-dosage"
-                  placeholder="e.g. 10 mg"
-                  value={medDosageDraft}
-                  onChange={(e) => setMedDosageDraft(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <Label>Category</Label>
-              <div className="flex flex-wrap gap-2">
-                {MEDICATION_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat.value}
-                    type="button"
-                    onClick={() => setMedCategoryDraft(cat.value)}
-                    className={cn(
-                      "min-h-[44px] rounded-xl border px-3 text-xs font-semibold",
-                      medCategoryDraft === cat.value
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-card text-foreground"
-                    )}
-                  >
-                    {cat.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {!editingMed && (
-              <div className="space-y-1">
-                <Label htmlFor="med-first-time">First Dose Time</Label>
-                <Input
-                  id="med-first-time"
-                  type="time"
-                  value={medInitialTimeDraft}
-                  onChange={(e) => setMedInitialTimeDraft(e.target.value)}
-                />
+            {medStep === 1 && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="med-name">Medicine Name</Label>
+                  <Input
+                    id="med-name"
+                    placeholder="e.g. Amlodipine"
+                    value={medNameDraft}
+                    onChange={(e) => setMedNameDraft(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="med-dosage">Dosage</Label>
+                  <Input
+                    id="med-dosage"
+                    placeholder="e.g. 10 mg"
+                    value={medDosageDraft}
+                    onChange={(e) => setMedDosageDraft(e.target.value)}
+                  />
+                </div>
               </div>
             )}
 
-            <div className="space-y-1">
-              <Label htmlFor="med-instr">Instructions (optional)</Label>
-              <Input
-                id="med-instr"
-                placeholder="e.g. Take with meals / hold if BP < 105"
-                value={medInstructionsDraft}
-                onChange={(e) => setMedInstructionsDraft(e.target.value)}
-              />
-            </div>
+            {medStep === 2 && (
+              <>
+                <div className="space-y-1">
+                  <Label>Category</Label>
+                  <ToggleGroup
+                    type="single"
+                    value={medCategoryDraft}
+                    onValueChange={(v) => {
+                      if (v) setMedCategoryDraft(v as MedicationCategory);
+                    }}
+                    className="flex flex-wrap gap-2"
+                  >
+                    {MEDICATION_CATEGORIES.map((cat) => (
+                      <ToggleGroupItem key={cat.value} value={cat.value}>
+                        {cat.label}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </div>
+
+                {!editingMed && (
+                  <div className="space-y-1">
+                    <Label htmlFor="med-first-time">First Dose Time</Label>
+                    <Input
+                      id="med-first-time"
+                      type="time"
+                      value={medInitialTimeDraft}
+                      onChange={(e) => setMedInitialTimeDraft(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <Label htmlFor="med-instr">Instructions (optional)</Label>
+                  <Input
+                    id="med-instr"
+                    placeholder="e.g. Take with meals / hold if BP < 105"
+                    value={medInstructionsDraft}
+                    onChange={(e) => setMedInstructionsDraft(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
+
+            {medError && (
+              <Alert variant="destructive">
+                <AlertTriangle />
+                <AlertDescription>{medError}</AlertDescription>
+              </Alert>
+            )}
           </div>
 
           <DrawerFooter>
-            <Button size="lg" onClick={handleSaveMed}>
-              {editingMed ? "Update Medicine" : "Add Medicine"}
-            </Button>
+            {medStep === 1 ? (
+              <Button
+                size="lg"
+                onClick={() => {
+                  setMedError(null);
+                  if (!medNameDraft.trim()) {
+                    setMedError("Please enter a medicine name first.");
+                    return;
+                  }
+                  setMedStep(2);
+                }}
+              >
+                Save &amp; Next (1/2)
+                <ArrowRight className="size-4" />
+              </Button>
+            ) : (
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setMedError(null);
+                    setMedStep(1);
+                  }}
+                >
+                  <ArrowLeft className="size-4" />
+                  Back
+                </Button>
+                <Button size="lg" onClick={handleSaveMed} className="flex-1">
+                  {editingMed ? "Update Medicine" : "Add Medicine"}
+                </Button>
+              </div>
+            )}
             <Button variant="ghost" onClick={() => setMedDrawerOpen(false)}>
               Cancel
             </Button>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Droplets,
@@ -14,6 +15,7 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
+import { StepProgressHeader } from "@/components/shared/StepProgressHeader";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -71,6 +73,13 @@ const PD_MODE_OPTIONS: {
   },
 ];
 
+const CREATE_ROOM_STEPS = [
+  { id: 1, title: "Names" },
+  { id: 2, title: "PD Type" },
+  { id: 3, title: "Targets" },
+  { id: 4, title: "Finish" },
+] as const;
+
 export function RoomHub({
   memberships,
   userId,
@@ -91,6 +100,7 @@ export function RoomHub({
   );
 
   // Create Patient Room state
+  const [createStep, setCreateStep] = useState<1 | 2 | 3 | 4>(1);
   const [ownerDisplayName, setOwnerDisplayName] = useState("Primary Owner");
   const [fullName, setFullName] = useState("");
   const [age, setAge] = useState("");
@@ -110,6 +120,47 @@ export function RoomHub({
   const [openingPatientId, setOpeningPatientId] = useState<string | null>(null);
 
   const busy = loadingAction !== null;
+
+  function handleNextCreateStep() {
+    setError(null);
+    if (createStep === 1) {
+      if (!fullName.trim()) {
+        setError("Please enter the patient's name before moving to Step 2.");
+        return;
+      }
+      if (age.trim()) {
+        const parsedAge = Number(age);
+        if (!Number.isFinite(parsedAge) || parsedAge < 1 || parsedAge > 120) {
+          setError("Please enter a valid patient age (1–120).");
+          return;
+        }
+      }
+      void triggerHaptic("light");
+      setCreateStep(2);
+      return;
+    }
+
+    if (createStep === 2) {
+      void triggerHaptic("light");
+      setCreateStep(3);
+      return;
+    }
+
+    if (createStep === 3) {
+      const wt = Number(dryWeight);
+      const fl = Number(fluidLimit);
+      if (!Number.isFinite(wt) || wt <= 15 || wt > 250) {
+        setError("Please enter a valid target dry weight in kg (15–250).");
+        return;
+      }
+      if (!Number.isFinite(fl) || fl < 0 || fl > 5000) {
+        setError("Please enter a valid daily fluid limit in ml (0–5000).");
+        return;
+      }
+      void triggerHaptic("light");
+      setCreateStep(4);
+    }
+  }
 
   async function handleSelectExistingRoom(patientId: string) {
     setLoadingAction("open");
@@ -387,178 +438,269 @@ export function RoomHub({
           </TabsList>
 
           <TabsContent value="create" className="space-y-4">
-            <Card className="border-amber-300 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/35">
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-amber-950 dark:text-amber-200">
-                  <AlertTriangle className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
-                  Important Medical Disclaimer
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 text-xs text-amber-950/90 dark:text-amber-100/90">
-                <p className="leading-relaxed">
-                  This app is a <strong>personal care-log journal</strong>—not a
-                  medical device. It does not diagnose, treat, or replace your
-                  nephrologist or PD nurse. Always contact your clinic for
-                  cloudy effluent or clinical decisions.
-                </p>
-                <label
-                  htmlFor="room-disclaimer-toggle"
-                  className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-amber-300 bg-card px-3 py-2 dark:border-amber-800"
-                >
-                  <span className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                    <ShieldCheck className="size-4 text-primary" />
-                    I understand &amp; agree to continue
-                  </span>
-                  <Switch
-                    id="room-disclaimer-toggle"
-                    checked={acceptedDisclaimer}
-                    onCheckedChange={setAcceptedDisclaimer}
-                  />
-                </label>
-              </CardContent>
-            </Card>
-
             <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Activity className="size-5 text-primary" />
-                  New Patient Room (Owner Setup)
-                </CardTitle>
-                <CardDescription>
-                  Only you (the Owner) can edit targets, medications, alarms,
-                  and invite codes.
-                </CardDescription>
+              <CardHeader className="space-y-3">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <Activity className="size-5 text-primary" />
+                    New Patient Room Setup
+                  </CardTitle>
+                  <CardDescription>
+                    Answer one step at a time — your choices are saved as you
+                    go.
+                  </CardDescription>
+                </div>
+                <StepProgressHeader
+                  steps={CREATE_ROOM_STEPS}
+                  currentStep={createStep}
+                  onSelectStep={(s) => {
+                    setError(null);
+                    setCreateStep(s as 1 | 2 | 3 | 4);
+                  }}
+                />
               </CardHeader>
-              <CardContent className="space-y-3.5">
-                <div className="space-y-1">
-                  <Label htmlFor="hub-owner-name">
-                    Your Display Name in Room (No Gmail Shown)
-                  </Label>
-                  <Input
-                    id="hub-owner-name"
-                    placeholder="e.g. Primary Owner / Rahul"
-                    value={ownerDisplayName}
-                    onChange={(e) => setOwnerDisplayName(e.target.value)}
-                  />
-                </div>
 
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div className="col-span-2 space-y-1">
-                    <Label htmlFor="hub-patient-name">Patient Name</Label>
-                    <Input
-                      id="hub-patient-name"
-                      placeholder="e.g. Rajesh Sharma"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="hub-age">Age</Label>
-                    <Input
-                      id="hub-age"
-                      type="number"
-                      inputMode="numeric"
-                      placeholder="58"
-                      value={age}
-                      onChange={(e) => setAge(e.target.value)}
-                    />
-                  </div>
-                </div>
+              <CardContent className="space-y-4">
+                {createStep === 1 && (
+                  <div className="space-y-3.5">
+                    <div className="space-y-1">
+                      <Label htmlFor="hub-owner-name">
+                        Your Display Name in Room (No Gmail Shown)
+                      </Label>
+                      <Input
+                        id="hub-owner-name"
+                        placeholder="e.g. Primary Owner / Rahul"
+                        value={ownerDisplayName}
+                        onChange={(e) => setOwnerDisplayName(e.target.value)}
+                      />
+                    </div>
 
-                <div className="space-y-1">
-                  <Label>Peritoneal Dialysis Modality</Label>
-                  <div className="grid grid-cols-1 gap-2">
-                    {PD_MODE_OPTIONS.map((opt) => {
-                      const selected = pdMode === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => setPdMode(opt.value)}
-                          className={cn(
-                            "flex min-h-[44px] w-full items-center justify-between rounded-xl border px-3.5 py-2 text-left transition-colors",
-                            selected
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-card text-foreground hover:bg-secondary/60"
-                          )}
-                        >
-                          <div>
-                            <div className="text-sm font-bold">{opt.title}</div>
-                            <div
-                              className={cn(
-                                "text-xs",
-                                selected
-                                  ? "text-primary-foreground/80"
-                                  : "text-muted-foreground"
-                              )}
-                            >
-                              {opt.subtitle}
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div className="col-span-2 space-y-1">
+                        <Label htmlFor="hub-patient-name">Patient Name</Label>
+                        <Input
+                          id="hub-patient-name"
+                          placeholder="e.g. Rajesh Sharma"
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="hub-age">Age</Label>
+                        <Input
+                          id="hub-age"
+                          type="number"
+                          inputMode="numeric"
+                          placeholder="58"
+                          value={age}
+                          onChange={(e) => setAge(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {createStep === 2 && (
+                  <div className="space-y-2">
+                    <Label>Peritoneal Dialysis Modality</Label>
+                    <div className="grid grid-cols-1 gap-2">
+                      {PD_MODE_OPTIONS.map((opt) => {
+                        const selected = pdMode === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setPdMode(opt.value)}
+                            className={cn(
+                              "flex min-h-[52px] w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition-colors",
+                              selected
+                                ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                                : "border-border bg-card text-foreground hover:bg-secondary/60"
+                            )}
+                          >
+                            <div>
+                              <div className="text-sm font-bold">
+                                {opt.title}
+                              </div>
+                              <div
+                                className={cn(
+                                  "text-xs",
+                                  selected
+                                    ? "text-primary-foreground/85"
+                                    : "text-muted-foreground"
+                                )}
+                              >
+                                {opt.subtitle}
+                              </div>
                             </div>
-                          </div>
-                          {selected && (
-                            <CheckCircle2 className="size-5 shrink-0" />
-                          )}
-                        </button>
-                      );
-                    })}
+                            {selected && (
+                              <CheckCircle2 className="size-5 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                )}
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="space-y-1">
-                    <Label htmlFor="hub-dry-wt">Target Dry Weight (kg)</Label>
-                    <Input
-                      id="hub-dry-wt"
-                      type="number"
-                      step="0.1"
-                      inputMode="decimal"
-                      value={dryWeight}
-                      onChange={(e) => setDryWeight(e.target.value)}
-                    />
+                {createStep === 3 && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="hub-dry-wt">Target Dry Weight (kg)</Label>
+                      <Input
+                        id="hub-dry-wt"
+                        type="number"
+                        step="0.1"
+                        inputMode="decimal"
+                        value={dryWeight}
+                        onChange={(e) => setDryWeight(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="hub-fluid">Daily Fluid Limit (ml)</Label>
+                      <Input
+                        id="hub-fluid"
+                        type="number"
+                        inputMode="numeric"
+                        value={fluidLimit}
+                        onChange={(e) => setFluidLimit(e.target.value)}
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="hub-fluid">Daily Fluid Limit (ml)</Label>
-                    <Input
-                      id="hub-fluid"
-                      type="number"
-                      inputMode="numeric"
-                      value={fluidLimit}
-                      onChange={(e) => setFluidLimit(e.target.value)}
-                    />
+                )}
+
+                {createStep === 4 && (
+                  <div className="space-y-3">
+                    <div className="rounded-xl border border-border bg-secondary/45 p-3 text-xs">
+                      <div className="font-bold text-foreground">
+                        Summary: {fullName || "Patient"} ({pdMode})
+                      </div>
+                      <div className="mt-0.5 text-muted-foreground">
+                        Owner: {ownerDisplayName || "Primary Owner"} • Dry Wt{" "}
+                        {dryWeight} kg • Limit {fluidLimit} ml/day
+                      </div>
+                    </div>
+
+                    <Alert variant="warning">
+                      <AlertTriangle />
+                      <AlertTitle>Important Medical Disclaimer</AlertTitle>
+                      <AlertDescription className="space-y-2.5 pt-1">
+                        <p>
+                          This app is a{" "}
+                          <strong>personal care-log journal</strong> — not a
+                          medical device. Always contact your nephrologist or PD
+                          nurse for cloudy effluent or clinical decisions.
+                        </p>
+                        <label
+                          htmlFor="room-disclaimer-toggle"
+                          className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-amber-300 bg-card px-3 py-2 dark:border-amber-800"
+                        >
+                          <span className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                            <ShieldCheck className="size-4 text-primary" />I
+                            understand &amp; agree
+                          </span>
+                          <Switch
+                            id="room-disclaimer-toggle"
+                            checked={acceptedDisclaimer}
+                            onCheckedChange={setAcceptedDisclaimer}
+                          />
+                        </label>
+                      </AlertDescription>
+                    </Alert>
                   </div>
-                </div>
+                )}
 
                 {error && (
                   <Alert variant="destructive">
                     <AlertTriangle />
-                    <AlertTitle>Room Setup Error</AlertTitle>
+                    <AlertTitle>Step {createStep} Check</AlertTitle>
                     <AlertDescription>{error}</AlertDescription>
                   </Alert>
                 )}
 
-                <div className="flex flex-col gap-2 pt-1">
-                  <Button
-                    size="lg"
-                    disabled={busy}
-                    loading={loadingAction === "create"}
-                    loadingText="Creating Room..."
-                    onClick={handleCreateCustomRoom}
-                    className="w-full"
-                  >
-                    Create Patient Room
-                  </Button>
-                  <Button
-                    size="lg"
-                    variant="outline"
-                    disabled={busy}
-                    loading={loadingAction === "sample"}
-                    loadingText="Setting Up Demo..."
-                    onClick={handleCreateSampleRoom}
-                    className="w-full"
-                  >
-                    Create Sample Demo Room (7-Day Data)
-                  </Button>
-                </div>
+                {createStep < 4 ? (
+                  <div className="space-y-2 pt-1">
+                    <div className="flex gap-2">
+                      {createStep > 1 && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => {
+                            setError(null);
+                            setCreateStep((s) => (s - 1) as 1 | 2 | 3 | 4);
+                          }}
+                        >
+                          <ArrowLeft className="size-4" />
+                          Back
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        size="lg"
+                        disabled={busy}
+                        onClick={handleNextCreateStep}
+                        className="flex-1"
+                      >
+                        Save &amp; Next ({createStep}/4)
+                        <ArrowRight className="size-4" />
+                      </Button>
+                    </div>
+                    {createStep === 1 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => {
+                          setError(null);
+                          setCreateStep(4);
+                        }}
+                        className="w-full text-xs text-primary"
+                      >
+                        Or skip to Step 4 to load 7-Day Sample Demo
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2 pt-1">
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                          setError(null);
+                          setCreateStep(3);
+                        }}
+                      >
+                        <ArrowLeft className="size-4" />
+                        Back
+                      </Button>
+                      <Button
+                        size="lg"
+                        disabled={busy}
+                        loading={loadingAction === "create"}
+                        loadingText="Creating Room..."
+                        onClick={handleCreateCustomRoom}
+                        className="flex-1"
+                      >
+                        Create Patient Room
+                      </Button>
+                    </div>
+                    <Button
+                      size="lg"
+                      variant="outline"
+                      disabled={busy}
+                      loading={loadingAction === "sample"}
+                      loadingText="Setting Up Demo..."
+                      onClick={handleCreateSampleRoom}
+                      className="w-full"
+                    >
+                      Create Sample Demo Room (7-Day Data)
+                    </Button>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </TabsContent>

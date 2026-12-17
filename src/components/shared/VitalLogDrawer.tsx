@@ -1,7 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, HeartPulse, Scale, Trash2 } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  HeartPulse,
+  Scale,
+  Trash2,
+} from "lucide-react";
+import { StepProgressHeader } from "@/components/shared/StepProgressHeader";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,6 +56,12 @@ export interface VitalDrawerRequest {
   focusWeight?: boolean;
 }
 
+const VITAL_STEPS = [
+  { id: 1, title: "BP & Pulse" },
+  { id: 2, title: "Weight & BM" },
+  { id: 3, title: "Save" },
+] as const;
+
 function VitalLogForm({
   request,
   actor,
@@ -58,6 +72,9 @@ function VitalLogForm({
   onClose: () => void;
 }) {
   const existing = request.existingLog;
+  const [step, setStep] = useState<1 | 2 | 3>(() =>
+    request.focusWeight ? 2 : 1
+  );
   const [systolic, setSystolic] = useState(() =>
     existing?.systolic !== undefined ? String(existing.systolic) : ""
   );
@@ -90,6 +107,63 @@ function VitalLogForm({
 
   const hasWeight = weightKg.trim() !== "";
 
+  function handleNextStep() {
+    setError(null);
+    if (step === 1) {
+      const sysNum = systolic.trim() ? Number(systolic) : undefined;
+      const diaNum = diastolic.trim() ? Number(diastolic) : undefined;
+      const pulseNum = pulse.trim() ? Number(pulse) : undefined;
+
+      if ((sysNum !== undefined) !== (diaNum !== undefined)) {
+        setError("Please enter both Systolic and Diastolic BP.");
+        return;
+      }
+      if (
+        sysNum !== undefined &&
+        (!Number.isFinite(sysNum) || sysNum < 50 || sysNum > 280)
+      ) {
+        setError("Please enter a valid Systolic BP (50–280 mmHg).");
+        return;
+      }
+      if (
+        diaNum !== undefined &&
+        (!Number.isFinite(diaNum) || diaNum < 30 || diaNum > 180)
+      ) {
+        setError("Please enter a valid Diastolic BP (30–180 mmHg).");
+        return;
+      }
+      if (
+        pulseNum !== undefined &&
+        (!Number.isFinite(pulseNum) || pulseNum < 30 || pulseNum > 240)
+      ) {
+        setError("Please enter a valid Pulse rate (30–240 bpm).");
+        return;
+      }
+
+      void triggerHaptic("light");
+      setStep(2);
+      return;
+    }
+
+    if (step === 2) {
+      const wtNum = weightKg.trim() ? Number(weightKg) : undefined;
+      if (wtNum !== undefined) {
+        if (!Number.isFinite(wtNum) || wtNum < 15 || wtNum > 250) {
+          setError("Please enter a valid Weight in kg (15–250).");
+          return;
+        }
+        if (!abdomenState) {
+          setError(
+            "Please select Empty Abdomen (Dry) or Full Abdomen (Wet) for this weight."
+          );
+          return;
+        }
+      }
+      void triggerHaptic("light");
+      setStep(3);
+    }
+  }
+
   async function handleSave() {
     setError(null);
 
@@ -115,6 +189,7 @@ function VitalLogForm({
 
     if ((sysNum !== undefined) !== (diaNum !== undefined)) {
       setError("Please enter both Systolic and Diastolic BP.");
+      setStep(1);
       return;
     }
 
@@ -123,6 +198,7 @@ function VitalLogForm({
       (!Number.isFinite(sysNum) || sysNum < 50 || sysNum > 280)
     ) {
       setError("Please enter a valid Systolic BP (50–280 mmHg).");
+      setStep(1);
       return;
     }
     if (
@@ -130,6 +206,7 @@ function VitalLogForm({
       (!Number.isFinite(diaNum) || diaNum < 30 || diaNum > 180)
     ) {
       setError("Please enter a valid Diastolic BP (30–180 mmHg).");
+      setStep(1);
       return;
     }
     if (
@@ -137,18 +214,21 @@ function VitalLogForm({
       (!Number.isFinite(pulseNum) || pulseNum < 30 || pulseNum > 240)
     ) {
       setError("Please enter a valid Pulse rate (30–240 bpm).");
+      setStep(1);
       return;
     }
 
     if (wtNum !== undefined) {
       if (!Number.isFinite(wtNum) || wtNum < 15 || wtNum > 250) {
         setError("Please enter a valid Weight in kg.");
+        setStep(2);
         return;
       }
       if (!abdomenState) {
         setError(
           "Please select Empty Abdomen (Dry) or Full Abdomen (Wet) for this weight."
         );
+        setStep(2);
         return;
       }
     }
@@ -194,208 +274,248 @@ function VitalLogForm({
 
   async function handleDelete() {
     if (!existing) return;
-    const nowIso = new Date().toISOString();
-    await db.vitalLogs.update(existing.id, {
-      deletedAt: nowIso,
-      updatedAt: nowIso,
-      syncStatus: "pending",
-    });
-    await triggerHaptic("medium");
-    onClose();
+    setSaving(true);
+    setError(null);
+    try {
+      const nowIso = new Date().toISOString();
+      await db.vitalLogs.update(existing.id, {
+        deletedAt: nowIso,
+        updatedAt: nowIso,
+        syncStatus: "pending",
+      });
+      await triggerHaptic("medium");
+      onClose();
+    } catch (err) {
+      setError(formatAppError(err, "Could not delete entry."));
+      setSaving(false);
+    }
   }
 
   return (
     <>
-      <DrawerHeader>
-        <DrawerTitle className="flex items-center gap-2">
-          <HeartPulse className="size-5 text-primary" />
-          {existing ? "Edit BP, Weight & BM" : "Log BP, Weight & BM"}
-        </DrawerTitle>
-        <DrawerDescription>
-          Record Systolic/Diastolic BP, Pulse (bpm), Bowel Movement (BM), and
-          Dry/Wet Weight.
-        </DrawerDescription>
+      <DrawerHeader className="space-y-3">
+        <div>
+          <DrawerTitle className="flex items-center gap-2">
+            <HeartPulse className="size-5 text-primary" />
+            {existing ? "Edit BP, Weight & BM" : "Log BP, Weight & BM"}
+          </DrawerTitle>
+          <DrawerDescription>
+            Move step by step — leave any unused section blank if not needed.
+          </DrawerDescription>
+        </div>
+
+        <StepProgressHeader
+          steps={VITAL_STEPS}
+          currentStep={step}
+          onSelectStep={(s) => {
+            setError(null);
+            setStep(s as 1 | 2 | 3);
+          }}
+        />
       </DrawerHeader>
 
       <div className="space-y-4 py-2">
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="space-y-1">
-            <Label htmlFor="vital-sys" className="text-xs">
-              Systolic BP
-            </Label>
-            <Input
-              id="vital-sys"
-              type="number"
-              inputMode="numeric"
-              placeholder="130"
-              value={systolic}
-              onChange={(e) => setSystolic(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="vital-dia" className="text-xs">
-              Diastolic BP
-            </Label>
-            <Input
-              id="vital-dia"
-              type="number"
-              inputMode="numeric"
-              placeholder="80"
-              value={diastolic}
-              onChange={(e) => setDiastolic(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="vital-pulse" className="text-xs">
-              Pulse (bpm)
-            </Label>
-            <Input
-              id="vital-pulse"
-              type="number"
-              inputMode="numeric"
-              placeholder="74"
-              value={pulse}
-              onChange={(e) => setPulse(e.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="space-y-2 rounded-2xl border border-border bg-secondary/40 p-3">
-          <div className="grid grid-cols-2 gap-3">
+        {step === 1 && (
+          <div className="grid grid-cols-3 gap-2.5">
             <div className="space-y-1">
-              <Label
-                htmlFor="vital-weight"
-                className="flex items-center gap-1.5 text-xs"
-              >
-                <Scale className="size-3.5 text-primary" />
-                Weight (kg)
+              <Label htmlFor="vital-sys" className="text-xs">
+                Systolic BP
               </Label>
               <Input
-                id="vital-weight"
+                id="vital-sys"
                 type="number"
-                step="0.1"
-                inputMode="decimal"
-                placeholder="68.5"
-                value={weightKg}
-                onChange={(e) => setWeightKg(e.target.value)}
+                inputMode="numeric"
+                placeholder="130"
+                value={systolic}
+                onChange={(e) => setSystolic(e.target.value)}
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="vital-temp" className="text-xs">
-                Temp °C (optional)
+              <Label htmlFor="vital-dia" className="text-xs">
+                Diastolic BP
               </Label>
               <Input
-                id="vital-temp"
+                id="vital-dia"
                 type="number"
-                step="0.1"
-                inputMode="decimal"
-                placeholder="36.7"
-                value={tempCelsius}
-                onChange={(e) => setTempCelsius(e.target.value)}
+                inputMode="numeric"
+                placeholder="80"
+                value={diastolic}
+                onChange={(e) => setDiastolic(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="vital-pulse" className="text-xs">
+                Pulse (bpm)
+              </Label>
+              <Input
+                id="vital-pulse"
+                type="number"
+                inputMode="numeric"
+                placeholder="74"
+                value={pulse}
+                onChange={(e) => setPulse(e.target.value)}
               />
             </div>
           </div>
+        )}
 
-          <div className="space-y-1.5">
-            <Label className="text-xs">
-              Abdomen State{" "}
-              {hasWeight && (
-                <span className="text-rose-600 dark:text-rose-400">
-                  * (Required for weight)
+        {step === 2 && (
+          <div className="space-y-4">
+            <div className="space-y-2.5 rounded-2xl border border-border bg-secondary/40 p-3">
+              <div className="space-y-1">
+                <Label
+                  htmlFor="vital-weight"
+                  className="flex items-center gap-1.5 text-xs"
+                >
+                  <Scale className="size-3.5 text-primary" />
+                  Weight (kg)
+                </Label>
+                <Input
+                  id="vital-weight"
+                  type="number"
+                  step="0.1"
+                  inputMode="decimal"
+                  placeholder="68.5"
+                  value={weightKg}
+                  onChange={(e) => setWeightKg(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs">
+                  Abdomen State{" "}
+                  {hasWeight && (
+                    <span className="text-rose-600 dark:text-rose-400">
+                      * (Required for weight)
+                    </span>
+                  )}
+                </Label>
+                <ToggleGroup
+                  type="single"
+                  value={abdomenState ?? ""}
+                  onValueChange={(v) => {
+                    if (v) setAbdomenState(v as AbdomenState);
+                  }}
+                  className="grid grid-cols-2 gap-2"
+                >
+                  <ToggleGroupItem
+                    value="EMPTY_DRY"
+                    className="w-full font-bold"
+                  >
+                    Empty Abdomen (Dry)
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="FULL_WET" className="w-full font-bold">
+                    Full Abdomen (Wet)
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="PARTIAL" className="col-span-2 w-full">
+                    Partial Dwell
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs">Bowel Movement (BM)</Label>
+                <span className="text-[11px] text-muted-foreground">
+                  Checks PD drain risk
                 </span>
-              )}
-            </Label>
-            <ToggleGroup
-              type="single"
-              value={abdomenState ?? ""}
-              onValueChange={(v) => {
-                if (v) setAbdomenState(v as AbdomenState);
-              }}
-              className="grid grid-cols-2 gap-2"
-            >
-              <ToggleGroupItem value="EMPTY_DRY" className="w-full font-bold">
-                Empty Abdomen (Dry)
-              </ToggleGroupItem>
-              <ToggleGroupItem value="FULL_WET" className="w-full font-bold">
-                Full Abdomen (Wet)
-              </ToggleGroupItem>
-              <ToggleGroupItem value="PARTIAL" className="col-span-2 w-full">
-                Partial Dwell
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <Label className="text-xs">Bowel Movement (BM)</Label>
-            <span className="text-[11px] text-muted-foreground">
-              Checks PD drain risk
-            </span>
-          </div>
-          <ToggleGroup
-            type="single"
-            value={bowelMovement ?? ""}
-            onValueChange={(v) =>
-              setBowelMovement(v ? (v as BowelMovementStatus) : null)
-            }
-            className="grid grid-cols-2 gap-2 sm:grid-cols-4"
-          >
-            {BOWEL_MOVEMENT_STATUSES.map((status) => (
-              <ToggleGroupItem
-                key={status}
-                value={status}
-                className={cn(
-                  "w-full",
-                  (status === "Constipated" || status === "None") &&
-                    "data-[state=on]:border-amber-600 data-[state=on]:bg-amber-100 data-[state=on]:text-amber-950 dark:data-[state=on]:border-amber-700 dark:data-[state=on]:bg-amber-950/60 dark:data-[state=on]:text-amber-200"
-                )}
+              </div>
+              <ToggleGroup
+                type="single"
+                value={bowelMovement ?? ""}
+                onValueChange={(v) =>
+                  setBowelMovement(v ? (v as BowelMovementStatus) : null)
+                }
+                className="grid grid-cols-2 gap-2 sm:grid-cols-4"
               >
-                {status}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="vital-context-select">Context Tag</Label>
-          <Select
-            value={contextTag}
-            onValueChange={(v) => setContextTag(v as VitalContextTag)}
-          >
-            <SelectTrigger id="vital-context-select">
-              <SelectValue placeholder="Select context" />
-            </SelectTrigger>
-            <SelectContent>
-              {VITAL_CONTEXT_TAGS.map((tag) => (
-                <SelectItem key={tag} value={tag}>
-                  {tag}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="vital-time">Recorded Time</Label>
-            <Input
-              id="vital-time"
-              type="time"
-              value={recordedHHmm}
-              onChange={(e) => setRecordedHHmm(e.target.value)}
-            />
+                {BOWEL_MOVEMENT_STATUSES.map((status) => (
+                  <ToggleGroupItem
+                    key={status}
+                    value={status}
+                    className={cn(
+                      "w-full",
+                      (status === "Constipated" || status === "None") &&
+                        "data-[state=on]:border-amber-600 data-[state=on]:bg-amber-100 data-[state=on]:text-amber-950 dark:data-[state=on]:border-amber-700 dark:data-[state=on]:bg-amber-950/60 dark:data-[state=on]:text-amber-200"
+                    )}
+                  >
+                    {status}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="vital-notes">Notes (optional)</Label>
-            <Input
-              id="vital-notes"
-              placeholder="e.g. Dizzy, swelling..."
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
+        )}
+
+        {step === 3 && (
+          <div className="space-y-3">
+            <div className="rounded-xl border border-border bg-secondary/50 p-3 text-xs text-muted-foreground">
+              <span className="font-bold text-foreground">Summary: </span>
+              {[
+                systolic && diastolic ? `BP ${systolic}/${diastolic}` : null,
+                pulse ? `${pulse} bpm` : null,
+                weightKg ? `${weightKg} kg (${abdomenState ?? ""})` : null,
+                bowelMovement ? `BM ${bowelMovement}` : null,
+              ]
+                .filter(Boolean)
+                .join(" • ") || "Add Temp °C or go Back to enter vitals"}
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="vital-context-select">Context Tag</Label>
+                <Select
+                  value={contextTag}
+                  onValueChange={(v) => setContextTag(v as VitalContextTag)}
+                >
+                  <SelectTrigger id="vital-context-select">
+                    <SelectValue placeholder="Select context" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {VITAL_CONTEXT_TAGS.map((tag) => (
+                      <SelectItem key={tag} value={tag}>
+                        {tag}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="vital-temp">Temp °C (optional)</Label>
+                <Input
+                  id="vital-temp"
+                  type="number"
+                  step="0.1"
+                  inputMode="decimal"
+                  placeholder="36.7"
+                  value={tempCelsius}
+                  onChange={(e) => setTempCelsius(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="vital-time">Recorded Time</Label>
+                <Input
+                  id="vital-time"
+                  type="time"
+                  value={recordedHHmm}
+                  onChange={(e) => setRecordedHHmm(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="vital-notes">Notes (optional)</Label>
+                <Input
+                  id="vital-notes"
+                  placeholder="e.g. Dizzy, swelling..."
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                />
+              </div>
+            </div>
           </div>
-        </div>
+        )}
 
         {error && (
           <Alert variant="destructive">
@@ -406,25 +526,70 @@ function VitalLogForm({
       </div>
 
       <DrawerFooter>
-        <Button
-          size="lg"
-          loading={saving}
-          loadingText="Saving..."
-          onClick={handleSave}
-        >
-          Save BP / Weight
-        </Button>
+        {step < 3 ? (
+          <div className="flex gap-2">
+            {step > 1 && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => {
+                  setError(null);
+                  setStep((s) => (s - 1) as 1 | 2 | 3);
+                }}
+              >
+                <ArrowLeft className="size-4" />
+                Back
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="lg"
+              disabled={saving}
+              onClick={handleNextStep}
+              className="flex-1"
+            >
+              Save &amp; Next ({step}/3)
+              <ArrowRight className="size-4" />
+            </Button>
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => {
+                setError(null);
+                setStep(2);
+              }}
+            >
+              <ArrowLeft className="size-4" />
+              Back
+            </Button>
+            <Button
+              size="lg"
+              loading={saving}
+              loadingText="Saving..."
+              onClick={handleSave}
+              className="flex-1"
+            >
+              Save Vitals
+            </Button>
+          </div>
+        )}
         {existing && (
           <Button
             variant="outline"
+            disabled={saving}
             onClick={handleDelete}
-            className="border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
+            className="border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
           >
             <Trash2 className="size-4" />
             Delete Entry
           </Button>
         )}
-        <Button variant="ghost" onClick={onClose}>
+        <Button variant="ghost" disabled={saving} onClick={onClose}>
           Cancel
         </Button>
       </DrawerFooter>
@@ -442,7 +607,7 @@ export function VitalLogDrawer({
   onClose: () => void;
 }) {
   const formKey = request
-    ? `${request.dateStr}-${request.existingLog?.id ?? "new"}-${request.presetContext ?? "Morning"}`
+    ? `${request.dateStr}-${request.existingLog?.id ?? "new"}-${request.presetContext ?? "Morning"}-${request.focusWeight ? "w" : "b"}`
     : "empty";
 
   return (

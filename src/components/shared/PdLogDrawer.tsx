@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Droplets, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Droplets, Trash2 } from "lucide-react";
+import { StepProgressHeader } from "@/components/shared/StepProgressHeader";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +16,7 @@ import {
 } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   calculatePdUf,
   combineDateAndHHmm,
@@ -24,6 +27,7 @@ import {
   isoToHHmm,
 } from "@/lib/clinical";
 import { createId, db } from "@/lib/db";
+import { formatAppError } from "@/lib/errors";
 import { triggerHaptic } from "@/lib/native";
 import {
   EFFLUENT_CLARITIES,
@@ -46,6 +50,12 @@ export interface PdDrawerRequest {
   defaultModality: "CAPD" | "APD";
   allowModalitySwitch?: boolean;
 }
+
+const PD_STEPS = [
+  { id: 1, title: "Bag & Vol" },
+  { id: 2, title: "Times" },
+  { id: 3, title: "Clarity" },
+] as const;
 
 function PdLogForm({
   request,
@@ -72,6 +82,7 @@ function PdLogForm({
     slot?.defaultFillMl ?? (initialModality === "APD" ? 10000 : 2000);
   const nowHHmm = getCurrentHHmm();
 
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [modality, setModality] = useState<"CAPD" | "APD">(initialModality);
   const [solutionType, setSolutionType] = useState<SolutionType>(
     () => existing?.solutionType ?? slot?.defaultDextrose ?? "1.5%"
@@ -136,14 +147,45 @@ function PdLogForm({
     )
   );
 
+  function handleNextStep() {
+    setError(null);
+    if (step === 1) {
+      if (!Number.isFinite(fillNum) || fillNum <= 0) {
+        setError("Please enter a valid Fill Volume (ml).");
+        return;
+      }
+      if (!Number.isFinite(drainNum) || drainNum < 0) {
+        setError("Please enter a valid Drain Volume (ml).");
+        return;
+      }
+      void triggerHaptic("light");
+      setStep(2);
+      return;
+    }
+
+    if (step === 2) {
+      if (modality === "APD") {
+        const cycles = Number(apdCyclesCount);
+        if (!Number.isFinite(cycles) || cycles < 1 || cycles > 30) {
+          setError("Please enter a valid APD cycle count (1–30).");
+          return;
+        }
+      }
+      void triggerHaptic("light");
+      setStep(3);
+    }
+  }
+
   async function handleSave() {
     setError(null);
     if (!Number.isFinite(fillNum) || fillNum <= 0) {
       setError("Please enter a valid Fill Volume (ml).");
+      setStep(1);
       return;
     }
     if (!Number.isFinite(drainNum) || drainNum < 0) {
       setError("Please enter a valid Drain Volume (ml).");
+      setStep(1);
       return;
     }
 
@@ -205,8 +247,8 @@ function PdLogForm({
           : "success"
       );
       onClose();
-    } catch {
-      setError("Could not save PD log. Please try again.");
+    } catch (err) {
+      setError(formatAppError(err, "Could not save PD log. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -214,14 +256,21 @@ function PdLogForm({
 
   async function handleDelete() {
     if (!existing) return;
-    const nowIso = new Date().toISOString();
-    await db.pdLogs.update(existing.id, {
-      deletedAt: nowIso,
-      updatedAt: nowIso,
-      syncStatus: "pending",
-    });
-    await triggerHaptic("medium");
-    onClose();
+    setSaving(true);
+    setError(null);
+    try {
+      const nowIso = new Date().toISOString();
+      await db.pdLogs.update(existing.id, {
+        deletedAt: nowIso,
+        updatedAt: nowIso,
+        syncStatus: "pending",
+      });
+      await triggerHaptic("medium");
+      onClose();
+    } catch (err) {
+      setError(formatAppError(err, "Could not delete PD log."));
+      setSaving(false);
+    }
   }
 
   const showAbnormalEffluentAlert =
@@ -229,304 +278,386 @@ function PdLogForm({
 
   return (
     <>
-      <DrawerHeader>
-        <DrawerTitle className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-2">
-            <Droplets className="size-5 text-primary" />
-            {existing
-              ? `Edit ${modality} Log`
-              : slot
-                ? slot.label
-                : `Log Extra ${modality} Exchange`}
-          </span>
-          <Badge variant={liveUf >= 0 ? "success" : "warning"}>
-            UF {formatSignedNumber(liveUf, " ml")}
-          </Badge>
-        </DrawerTitle>
-        <DrawerDescription>
-          Ultrafiltration = Drain Volume - Fill Volume. Dwell duration updates
-          automatically.
-        </DrawerDescription>
+      <DrawerHeader className="space-y-3">
+        <div>
+          <DrawerTitle className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <Droplets className="size-5 text-primary" />
+              {existing
+                ? `Edit ${modality} Log`
+                : slot
+                  ? slot.label
+                  : `Log Extra ${modality} Exchange`}
+            </span>
+            <Badge variant={liveUf >= 0 ? "success" : "warning"}>
+              UF {formatSignedNumber(liveUf, " ml")}
+            </Badge>
+          </DrawerTitle>
+          <DrawerDescription>
+            Step through bag details, times, and clarity one section at a time.
+          </DrawerDescription>
+        </div>
+
+        <StepProgressHeader
+          steps={PD_STEPS}
+          currentStep={step}
+          onSelectStep={(s) => {
+            setError(null);
+            setStep(s as 1 | 2 | 3);
+          }}
+        />
       </DrawerHeader>
 
       <div className="space-y-4 py-2">
-        {(request.allowModalitySwitch || pdMode === "HYBRID") &&
-          !slot &&
-          !existing && (
-            <div className="grid grid-cols-2 gap-2">
-              {(["CAPD", "APD"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => {
-                    setModality(m);
-                    setFillVolumeMl(m === "APD" ? "10000" : "2000");
-                    setDrainVolumeMl(m === "APD" ? "10800" : "2200");
-                  }}
-                  className={cn(
-                    "min-h-[44px] rounded-xl border text-sm font-bold transition-colors",
-                    modality === m
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-foreground"
-                  )}
-                >
-                  {m === "CAPD" ? "CAPD Manual" : "APD Cycler"}
-                </button>
-              ))}
-            </div>
-          )}
+        {step === 1 && (
+          <>
+            {(request.allowModalitySwitch || pdMode === "HYBRID") &&
+              !slot &&
+              !existing && (
+                <div className="space-y-1.5">
+                  <Label>Dialysis Mode</Label>
+                  <ToggleGroup
+                    type="single"
+                    value={modality}
+                    onValueChange={(v) => {
+                      if (!v) return;
+                      const m = v as "CAPD" | "APD";
+                      setModality(m);
+                      setFillVolumeMl(m === "APD" ? "10000" : "2000");
+                      setDrainVolumeMl(m === "APD" ? "10800" : "2200");
+                    }}
+                    className="grid grid-cols-2 gap-2"
+                  >
+                    <ToggleGroupItem value="CAPD" className="w-full font-bold">
+                      CAPD Manual
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="APD" className="w-full font-bold">
+                      APD Cycler
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+              )}
 
-        <div className="space-y-1.5">
-          <Label>Dialysate Solution / Strength</Label>
-          <div className="grid grid-cols-4 gap-2">
-            {SOLUTION_TYPES.map((sol) => (
-              <button
-                key={sol}
-                type="button"
-                onClick={() => setSolutionType(sol)}
-                className={cn(
-                  "min-h-[44px] rounded-xl border px-2 text-xs font-bold transition-colors",
-                  solutionType === sol
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-foreground hover:bg-secondary"
-                )}
+            <div className="space-y-1.5">
+              <Label>Dialysate Bag Concentration</Label>
+              <ToggleGroup
+                type="single"
+                value={solutionType}
+                onValueChange={(v) => {
+                  if (v) setSolutionType(v as SolutionType);
+                }}
+                className="grid grid-cols-4 gap-2"
               >
-                {sol}
-              </button>
-            ))}
-          </div>
-        </div>
+                {SOLUTION_TYPES.map((sol) => (
+                  <ToggleGroupItem
+                    key={sol}
+                    value={sol}
+                    className="w-full font-bold"
+                  >
+                    {sol}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="pd-fill-vol">
-              {modality === "APD" ? "Total Fill (ml)" : "Fill Volume (ml)"}
-            </Label>
-            <Input
-              id="pd-fill-vol"
-              type="number"
-              inputMode="numeric"
-              value={fillVolumeMl}
-              onChange={(e) => setFillVolumeMl(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pd-drain-vol">
-              {modality === "APD" ? "Total Drain (ml)" : "Drain Volume (ml)"}
-            </Label>
-            <Input
-              id="pd-drain-vol"
-              type="number"
-              inputMode="numeric"
-              value={drainVolumeMl}
-              onChange={(e) => setDrainVolumeMl(e.target.value)}
-            />
-          </div>
-        </div>
-
-        {modality === "APD" && (
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="apd-cycles">Number of Cycles</Label>
-              <Input
-                id="apd-cycles"
-                type="number"
-                inputMode="numeric"
-                value={apdCyclesCount}
-                onChange={(e) => setApdCyclesCount(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="apd-last-fill">Last Fill / Day Dwell (ml)</Label>
-              <Input
-                id="apd-last-fill"
-                type="number"
-                inputMode="numeric"
-                value={apdLastFillMl}
-                onChange={(e) => setApdLastFillMl(e.target.value)}
-              />
-            </div>
-          </div>
-        )}
-
-        {modality === "CAPD" ? (
-          <div className="space-y-2">
-            <div className="grid grid-cols-3 gap-2">
-              <div className="space-y-1">
-                <Label htmlFor="capd-fill-start" className="text-xs">
-                  Fill Start
-                </Label>
-                <Input
-                  id="capd-fill-start"
-                  type="time"
-                  value={fillStartHHmm}
-                  onChange={(e) => setFillStartHHmm(e.target.value)}
-                  className="px-2 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="capd-drain-start" className="text-xs">
-                  Drain Start
-                </Label>
-                <Input
-                  id="capd-drain-start"
-                  type="time"
-                  value={drainStartHHmm}
-                  onChange={(e) => setDrainStartHHmm(e.target.value)}
-                  className="px-2 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="capd-drain-end" className="text-xs">
-                  Drain End
-                </Label>
-                <Input
-                  id="capd-drain-end"
-                  type="time"
-                  value={drainEndHHmm}
-                  onChange={(e) => setDrainEndHHmm(e.target.value)}
-                  className="px-2 text-sm"
-                />
-              </div>
-            </div>
-            <div className="text-xs text-muted-foreground">
-              Dwell Duration:{" "}
-              <span className="font-semibold text-foreground">
-                {formatDurationMinutes(liveDwellMins)}
-              </span>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-2">
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="apd-connect-time" className="text-xs">
-                  Cycler Connect Time
+              <div className="space-y-1.5">
+                <Label htmlFor="pd-fill-vol">
+                  {modality === "APD" ? "Total Fill (ml)" : "Fill Volume (ml)"}
                 </Label>
                 <Input
-                  id="apd-connect-time"
-                  type="time"
-                  value={fillStartHHmm}
-                  onChange={(e) => setFillStartHHmm(e.target.value)}
+                  id="pd-fill-vol"
+                  type="number"
+                  inputMode="numeric"
+                  value={fillVolumeMl}
+                  onChange={(e) => setFillVolumeMl(e.target.value)}
                 />
               </div>
-              <div className="space-y-1">
-                <Label htmlFor="apd-disconnect-time" className="text-xs">
-                  Disconnect Time
+              <div className="space-y-1.5">
+                <Label htmlFor="pd-drain-vol">
+                  {modality === "APD"
+                    ? "Total Drain (ml)"
+                    : "Drain Volume (ml)"}
                 </Label>
                 <Input
-                  id="apd-disconnect-time"
-                  type="time"
-                  value={drainEndHHmm}
-                  onChange={(e) => setDrainEndHHmm(e.target.value)}
+                  id="pd-drain-vol"
+                  type="number"
+                  inputMode="numeric"
+                  value={drainVolumeMl}
+                  onChange={(e) => setDrainVolumeMl(e.target.value)}
                 />
               </div>
             </div>
-            <div className="text-xs text-muted-foreground">
-              Total Cycler Duration:{" "}
-              <span className="font-semibold text-foreground">
-                {formatDurationMinutes(liveDwellMins)}
-              </span>
-            </div>
-          </div>
+          </>
         )}
 
-        <div className="space-y-1.5">
-          <Label>Effluent (Drain) Clarity</Label>
-          <div className="grid grid-cols-2 gap-2">
-            {EFFLUENT_CLARITIES.map((clarity) => {
-              const selected = effluentClarity === clarity;
-              const isDanger =
-                clarity === "Cloudy" || clarity === "Blood-tinged";
-              return (
-                <button
-                  key={clarity}
-                  type="button"
-                  onClick={() => setEffluentClarity(clarity)}
-                  className={cn(
-                    "min-h-[44px] rounded-xl border px-3 text-sm font-semibold transition-colors",
-                    selected && isDanger
-                      ? "border-red-600 bg-red-600 text-white"
-                      : selected
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-card text-foreground"
-                  )}
-                >
-                  {clarity}
-                </button>
-              );
-            })}
-          </div>
-          {showAbnormalEffluentAlert && (
-            <div className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 p-2.5 text-xs font-medium text-red-800 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
-              <span>
-                Cloudy or blood-tinged effluent can be a sign of peritonitis.
-                Save the drain bag if instructed and contact your PD nurse
-                immediately.
-              </span>
+        {step === 2 && (
+          <>
+            {modality === "APD" && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="apd-cycles">Number of Cycles</Label>
+                  <Input
+                    id="apd-cycles"
+                    type="number"
+                    inputMode="numeric"
+                    value={apdCyclesCount}
+                    onChange={(e) => setApdCyclesCount(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="apd-last-fill">
+                    Last Fill / Day Dwell (ml)
+                  </Label>
+                  <Input
+                    id="apd-last-fill"
+                    type="number"
+                    inputMode="numeric"
+                    value={apdLastFillMl}
+                    onChange={(e) => setApdLastFillMl(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {modality === "CAPD" ? (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="capd-fill-start" className="text-xs">
+                      Fill Start
+                    </Label>
+                    <Input
+                      id="capd-fill-start"
+                      type="time"
+                      value={fillStartHHmm}
+                      onChange={(e) => setFillStartHHmm(e.target.value)}
+                      className="px-2 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="capd-drain-start" className="text-xs">
+                      Drain Start
+                    </Label>
+                    <Input
+                      id="capd-drain-start"
+                      type="time"
+                      value={drainStartHHmm}
+                      onChange={(e) => setDrainStartHHmm(e.target.value)}
+                      className="px-2 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="capd-drain-end" className="text-xs">
+                      Drain End
+                    </Label>
+                    <Input
+                      id="capd-drain-end"
+                      type="time"
+                      value={drainEndHHmm}
+                      onChange={(e) => setDrainEndHHmm(e.target.value)}
+                      className="px-2 text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="rounded-xl bg-secondary/60 px-3 py-2 text-xs text-muted-foreground">
+                  Dwell Duration:{" "}
+                  <span className="font-bold text-foreground">
+                    {formatDurationMinutes(liveDwellMins)}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="apd-connect-time" className="text-xs">
+                      Cycler Connect Time
+                    </Label>
+                    <Input
+                      id="apd-connect-time"
+                      type="time"
+                      value={fillStartHHmm}
+                      onChange={(e) => setFillStartHHmm(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="apd-disconnect-time" className="text-xs">
+                      Disconnect Time
+                    </Label>
+                    <Input
+                      id="apd-disconnect-time"
+                      type="time"
+                      value={drainEndHHmm}
+                      onChange={(e) => setDrainEndHHmm(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="rounded-xl bg-secondary/60 px-3 py-2 text-xs text-muted-foreground">
+                  Total Cycler Duration:{" "}
+                  <span className="font-bold text-foreground">
+                    {formatDurationMinutes(liveDwellMins)}
+                  </span>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <div className="space-y-1.5">
+              <Label>Effluent (Drain) Clarity</Label>
+              <ToggleGroup
+                type="single"
+                value={effluentClarity}
+                onValueChange={(v) => {
+                  if (v) setEffluentClarity(v as EffluentClarity);
+                }}
+                className="grid grid-cols-2 gap-2"
+              >
+                {EFFLUENT_CLARITIES.map((clarity) => {
+                  const isDanger =
+                    clarity === "Cloudy" || clarity === "Blood-tinged";
+                  return (
+                    <ToggleGroupItem
+                      key={clarity}
+                      value={clarity}
+                      className={cn(
+                        "w-full",
+                        isDanger &&
+                          "data-[state=on]:border-rose-600 data-[state=on]:bg-rose-600 data-[state=on]:text-white"
+                      )}
+                    >
+                      {clarity}
+                    </ToggleGroupItem>
+                  );
+                })}
+              </ToggleGroup>
+
+              {showAbnormalEffluentAlert && (
+                <Alert variant="destructive">
+                  <AlertTriangle />
+                  <AlertDescription>
+                    Cloudy or blood-tinged effluent can indicate peritonitis.
+                    Save the drain bag if instructed and contact your PD nurse
+                    immediately.
+                  </AlertDescription>
+                </Alert>
+              )}
             </div>
-          )}
-        </div>
 
-        <div className="space-y-1.5">
-          <Label>Catheter Exit Site Status</Label>
-          <div className="grid grid-cols-4 gap-2">
-            {EXIT_SITE_STATUSES.map((status) => {
-              const selected = exitSiteStatus === status;
-              return (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => setExitSiteStatus(status)}
-                  className={cn(
-                    "min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition-colors",
-                    selected && status !== "Normal"
-                      ? "border-amber-600 bg-amber-100 text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200"
-                      : selected
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-card text-foreground"
-                  )}
-                >
-                  {status}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+            <div className="space-y-1.5">
+              <Label>Catheter Exit Site Status</Label>
+              <ToggleGroup
+                type="single"
+                value={exitSiteStatus}
+                onValueChange={(v) => {
+                  if (v) setExitSiteStatus(v as ExitSiteStatus);
+                }}
+                className="grid grid-cols-4 gap-2"
+              >
+                {EXIT_SITE_STATUSES.map((status) => (
+                  <ToggleGroupItem
+                    key={status}
+                    value={status}
+                    className={cn(
+                      "w-full px-2",
+                      status !== "Normal" &&
+                        "data-[state=on]:border-amber-600 data-[state=on]:bg-amber-100 data-[state=on]:text-amber-950 dark:data-[state=on]:border-amber-700 dark:data-[state=on]:bg-amber-950/60 dark:data-[state=on]:text-amber-200"
+                    )}
+                  >
+                    {status}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="pd-notes">Notes (optional)</Label>
-          <Input
-            id="pd-notes"
-            placeholder="e.g. Slow drain, fibrin strands, cramping..."
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pd-notes">Notes (optional)</Label>
+              <Input
+                id="pd-notes"
+                placeholder="e.g. Slow drain, fibrin strands, cramping..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </div>
+          </>
+        )}
 
         {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200">
-            {error}
-          </div>
+          <Alert variant="destructive">
+            <AlertTriangle />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         )}
       </div>
 
       <DrawerFooter>
-        <Button size="lg" disabled={saving} onClick={handleSave}>
-          {saving ? "Saving..." : "Save PD Exchange"}
-        </Button>
+        {step < 3 ? (
+          <div className="flex gap-2">
+            {step > 1 && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => {
+                  setError(null);
+                  setStep((s) => (s - 1) as 1 | 2 | 3);
+                }}
+              >
+                <ArrowLeft className="size-4" />
+                Back
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="lg"
+              disabled={saving}
+              onClick={handleNextStep}
+              className="flex-1"
+            >
+              Save &amp; Next ({step}/3)
+              <ArrowRight className="size-4" />
+            </Button>
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={() => {
+                setError(null);
+                setStep(2);
+              }}
+            >
+              <ArrowLeft className="size-4" />
+              Back
+            </Button>
+            <Button
+              size="lg"
+              loading={saving}
+              loadingText="Saving..."
+              onClick={handleSave}
+              className="flex-1"
+            >
+              Save PD Exchange
+            </Button>
+          </div>
+        )}
         {existing && (
           <Button
             variant="outline"
+            disabled={saving}
             onClick={handleDelete}
-            className="border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
+            className="border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
           >
             <Trash2 className="size-4" />
             Delete Log
           </Button>
         )}
-        <Button variant="ghost" onClick={onClose}>
+        <Button variant="ghost" disabled={saving} onClick={onClose}>
           Cancel
         </Button>
       </DrawerFooter>
