@@ -21,6 +21,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,6 +47,7 @@ import {
   shiftDateStr,
 } from "@/lib/clinical";
 import { exportDoctorCsv } from "@/lib/csv-export";
+import { formatAppError } from "@/lib/errors";
 import { triggerHaptic } from "@/lib/native";
 import { exportAndShareDoctorPdf } from "@/lib/pdf-export";
 import type { AllDatabaseRecords, PatientProfile } from "@/lib/types";
@@ -74,9 +76,11 @@ export function DoctorReportTab({
   const [preset, setPreset] = useState<PresetRange>("7d");
   const [customStart, setCustomStart] = useState(() => shiftDateStr(todayStr, -6));
   const [customEnd, setCustomEnd] = useState(todayStr);
-  const [exporting, setExporting] = useState(false);
+  const [exportAction, setExportAction] = useState<"pdf" | "csv" | null>(null);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+
+  const exporting = exportAction !== null;
 
   const { startDateStr, endDateStr } = useMemo(() => {
     if (preset === "7d") {
@@ -106,7 +110,7 @@ export function DoctorReportTab({
   );
 
   async function handleExportPdf() {
-    setExporting(true);
+    setExportAction("pdf");
     setExportMsg(null);
     setExportError(null);
     try {
@@ -118,16 +122,14 @@ export function DoctorReportTab({
           : `Downloaded ${res.fileName}`
       );
     } catch (err) {
-      setExportError(
-        err instanceof Error ? err.message : "Could not generate PDF report."
-      );
+      setExportError(formatAppError(err, "Could not generate PDF report."));
     } finally {
-      setExporting(false);
+      setExportAction(null);
     }
   }
 
   async function handleExportCsv() {
-    setExporting(true);
+    setExportAction("csv");
     setExportMsg(null);
     setExportError(null);
     try {
@@ -139,11 +141,9 @@ export function DoctorReportTab({
           : `Downloaded ${res.fileName}`
       );
     } catch (err) {
-      setExportError(
-        err instanceof Error ? err.message : "Could not export CSV ledger."
-      );
+      setExportError(formatAppError(err, "Could not export CSV ledger."));
     } finally {
-      setExporting(false);
+      setExportAction(null);
     }
   }
 
@@ -152,7 +152,7 @@ export function DoctorReportTab({
   return (
     <div className="space-y-4 pb-6">
       {/* Primary Export CTA */}
-      <Card className="border-border bg-secondary/40">
+      <Card className="border-teal-200/80 bg-gradient-to-br from-teal-50/90 via-card to-cyan-50/70 shadow-sm dark:border-teal-900/70 dark:from-teal-950/40 dark:via-card dark:to-cyan-950/30">
         <CardContent className="space-y-3 p-4">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -164,23 +164,25 @@ export function DoctorReportTab({
                 review.
               </p>
             </div>
-            <Badge variant="outline">{report.daysCount} Days</Badge>
+            <Badge variant="default">{report.daysCount} Days</Badge>
           </div>
           <div className="flex flex-col gap-2">
             <Button
               size="lg"
               disabled={exporting}
+              loading={exportAction === "pdf"}
+              loadingText="Generating PDF..."
               onClick={handleExportPdf}
               className="w-full shadow-sm"
             >
               <Share2 className="size-4" />
-              {exporting
-                ? "Generating Report..."
-                : "Export & Share PDF for Doctor"}
+              Export &amp; Share PDF for Doctor
             </Button>
             <Button
               variant="outline"
               disabled={exporting}
+              loading={exportAction === "csv"}
+              loadingText="Exporting CSV..."
               onClick={handleExportCsv}
               className="w-full"
             >
@@ -189,15 +191,19 @@ export function DoctorReportTab({
             </Button>
           </div>
           {exportMsg && (
-            <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-primary">
-              <CheckCircle2 className="size-4" />
-              {exportMsg}
-            </div>
+            <Alert variant="success">
+              <CheckCircle2 />
+              <AlertDescription className="font-semibold">
+                {exportMsg}
+              </AlertDescription>
+            </Alert>
           )}
           {exportError && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200">
-              {exportError}
-            </div>
+            <Alert variant="destructive">
+              <AlertTriangle />
+              <AlertTitle>Export Failed</AlertTitle>
+              <AlertDescription>{exportError}</AlertDescription>
+            </Alert>
           )}
         </CardContent>
       </Card>
@@ -272,8 +278,8 @@ export function DoctorReportTab({
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-xl border border-border bg-secondary/40 p-3">
-              <div className="text-[11px] font-semibold text-muted-foreground">
+            <div className="rounded-xl border border-rose-200/80 bg-rose-50/60 p-3 dark:border-rose-900/60 dark:bg-rose-950/25">
+              <div className="text-[11px] font-semibold text-rose-800 dark:text-rose-300">
                 Avg Blood Pressure
               </div>
               <div className="mt-0.5 text-lg font-extrabold text-foreground">
@@ -288,8 +294,8 @@ export function DoctorReportTab({
               </div>
             </div>
 
-            <div className="rounded-xl border border-border bg-secondary/40 p-3">
-              <div className="text-[11px] font-semibold text-muted-foreground">
+            <div className="rounded-xl border border-teal-200/80 bg-teal-50/60 p-3 dark:border-teal-900/60 dark:bg-teal-950/25">
+              <div className="text-[11px] font-semibold text-teal-800 dark:text-teal-300">
                 Avg Dry Weight
               </div>
               <div className="mt-0.5 text-lg font-extrabold text-foreground">
@@ -304,8 +310,8 @@ export function DoctorReportTab({
               </div>
             </div>
 
-            <div className="rounded-xl border border-border bg-secondary/40 p-3">
-              <div className="text-[11px] font-semibold text-muted-foreground">
+            <div className="rounded-xl border border-sky-200/80 bg-sky-50/60 p-3 dark:border-sky-900/60 dark:bg-sky-950/25">
+              <div className="text-[11px] font-semibold text-sky-800 dark:text-sky-300">
                 Avg Daily PD UF
               </div>
               <div className="mt-0.5 text-lg font-extrabold text-foreground">
@@ -318,8 +324,8 @@ export function DoctorReportTab({
               </div>
             </div>
 
-            <div className="rounded-xl border border-border bg-secondary/40 p-3">
-              <div className="text-[11px] font-semibold text-muted-foreground">
+            <div className="rounded-xl border border-violet-200/80 bg-violet-50/60 p-3 dark:border-violet-900/60 dark:bg-violet-950/25">
+              <div className="text-[11px] font-semibold text-violet-800 dark:text-violet-300">
                 Med Adherence
               </div>
               <div className="mt-0.5 text-lg font-extrabold text-foreground">

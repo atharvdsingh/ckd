@@ -6,7 +6,7 @@ const config: CapacitorConfig = {
   webDir: "out",
   plugins: {
     LocalNotifications: {
-      iconColor: "#18181B",
+      iconColor: "#0F766E",
     },
   },
 };

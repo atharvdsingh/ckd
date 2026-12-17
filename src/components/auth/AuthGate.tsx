@@ -3,6 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
+  CheckCircle2,
   Download,
   Droplets,
   Lock,
@@ -11,6 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -21,6 +24,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { formatAppError } from "@/lib/errors";
 import {
   isSupabaseConfigured,
   sendEmailOtp,
@@ -28,30 +32,36 @@ import {
   verifyEmailOtp,
 } from "@/lib/supabase";
 
+type AuthLoadingAction = "google" | "otp_send" | "otp_verify" | null;
+
 export function AuthGate({
   onEnableLocalDemo,
+  initialError,
 }: {
   onEnableLocalDemo: () => void;
+  initialError?: string | null;
 }) {
   const cloudConfigured = isSupabaseConfigured();
   const [email, setEmail] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadingAction, setLoadingAction] = useState<AuthLoadingAction>(null);
+  const [error, setError] = useState<string | null>(
+    () => initialError ?? null
+  );
   const [info, setInfo] = useState<string | null>(null);
+
+  const busy = loadingAction !== null;
 
   async function handleGoogleLogin() {
     setError(null);
     setInfo(null);
-    setBusy(true);
+    setLoadingAction("google");
     try {
       await signInWithGoogle();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not start Google Sign-In."
-      );
-      setBusy(false);
+      setError(formatAppError(err, "Could not start Google Sign-In."));
+      setLoadingAction(null);
     }
   }
 
@@ -63,7 +73,7 @@ export function AuthGate({
       setError("Enter a valid email address.");
       return;
     }
-    setBusy(true);
+    setLoadingAction("otp_send");
     try {
       await sendEmailOtp(email);
       setOtpSent(true);
@@ -71,11 +81,9 @@ export function AuthGate({
         "Check your inbox (and Spam folder) for your 6-digit login code or sign-in link."
       );
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to send login code."
-      );
+      setError(formatAppError(err, "Failed to send login code."));
     } finally {
-      setBusy(false);
+      setLoadingAction(null);
     }
   }
 
@@ -86,50 +94,46 @@ export function AuthGate({
       setError("Enter the 6-digit code from your email.");
       return;
     }
-    setBusy(true);
+    setLoadingAction("otp_verify");
     try {
       await verifyEmailOtp(email, otpCode);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Invalid or expired code."
-      );
-      setBusy(false);
+      setError(formatAppError(err, "Invalid or expired code."));
+      setLoadingAction(null);
     }
   }
 
   return (
     <div className="min-h-dvh bg-background px-4 py-6 pt-safe pb-safe">
       <div className="mx-auto flex w-full max-w-md flex-col gap-4">
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 shadow-xs">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-teal-200/80 bg-gradient-to-br from-teal-700 via-teal-600 to-cyan-700 px-4 py-4 text-white shadow-md dark:border-teal-800/80 dark:from-teal-900 dark:via-teal-800 dark:to-cyan-950">
           <div className="flex items-center gap-3">
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/25 backdrop-blur-xs">
               <Droplets className="size-6" />
             </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight text-foreground">
+              <h1 className="text-xl font-bold tracking-tight text-white">
                 PD &amp; Kidney Care Log
               </h1>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-teal-100">
                 CKD Stage 5 • Peritoneal Dialysis • Family Sync
               </p>
             </div>
           </div>
-          <ThemeToggle />
+          <ThemeToggle className="border-white/20 bg-white/10 text-white hover:bg-white/20" />
         </div>
 
-        <Card className="border-border bg-secondary/50">
-          <CardContent className="flex items-start gap-2.5 p-3.5 text-xs text-foreground">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
-            <span>
-              <strong>Zero Email Sharing:</strong> Your email is strictly used to
-              authenticate your account. It is never displayed to family
-              members, invitees, or doctors.
-            </span>
-          </CardContent>
-        </Card>
+        <Alert variant="info">
+          <ShieldCheck />
+          <AlertTitle>Zero Email Sharing</AlertTitle>
+          <AlertDescription>
+            Your email is strictly used to authenticate your account. It is never
+            displayed to family members, invitees, or doctors.
+          </AlertDescription>
+        </Alert>
 
         {cloudConfigured ? (
-          <Card>
+          <Card className="border-border shadow-sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Lock className="size-5 text-primary" />
@@ -145,6 +149,8 @@ export function AuthGate({
                 type="button"
                 size="lg"
                 disabled={busy}
+                loading={loadingAction === "google"}
+                loadingText="Connecting to Google..."
                 onClick={() => void handleGoogleLogin()}
                 className="w-full"
               >
@@ -171,6 +177,7 @@ export function AuthGate({
                       autoComplete="email"
                       placeholder="name@gmail.com"
                       value={email}
+                      disabled={busy}
                       onChange={(e) => setEmail(e.target.value)}
                     />
                   </div>
@@ -179,10 +186,12 @@ export function AuthGate({
                     variant="outline"
                     size="lg"
                     disabled={busy}
+                    loading={loadingAction === "otp_send"}
+                    loadingText="Sending Code..."
                     className="w-full"
                   >
                     <Mail className="size-4" />
-                    {busy ? "Sending..." : "Send Email Login Code"}
+                    Send Email Login Code
                   </Button>
                 </form>
               ) : (
@@ -197,6 +206,7 @@ export function AuthGate({
                       autoComplete="one-time-code"
                       placeholder="123456"
                       value={otpCode}
+                      disabled={busy}
                       onChange={(e) => setOtpCode(e.target.value)}
                     />
                   </div>
@@ -204,9 +214,11 @@ export function AuthGate({
                     type="submit"
                     size="lg"
                     disabled={busy}
+                    loading={loadingAction === "otp_verify"}
+                    loadingText="Verifying Code..."
                     className="w-full"
                   >
-                    {busy ? "Verifying..." : "Verify Code & Sign In"}
+                    Verify Code &amp; Sign In
                   </Button>
                   <div className="grid grid-cols-2 gap-2">
                     <Button
@@ -214,6 +226,8 @@ export function AuthGate({
                       variant="outline"
                       size="sm"
                       disabled={busy}
+                      loading={loadingAction === "otp_send"}
+                      loadingText="Resending..."
                       onClick={() => void handleSendOtp()}
                     >
                       Resend Code
@@ -227,6 +241,7 @@ export function AuthGate({
                         setOtpSent(false);
                         setOtpCode("");
                         setInfo(null);
+                        setError(null);
                       }}
                     >
                       Change Email
@@ -236,14 +251,18 @@ export function AuthGate({
               )}
 
               {info && (
-                <div className="rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-medium text-foreground">
-                  {info}
-                </div>
+                <Alert variant="success">
+                  <CheckCircle2 />
+                  <AlertTitle>Verification Code Sent</AlertTitle>
+                  <AlertDescription>{info}</AlertDescription>
+                </Alert>
               )}
               {error && (
-                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200">
-                  {error}
-                </div>
+                <Alert variant="destructive">
+                  <AlertTriangle />
+                  <AlertTitle>Sign-In Issue</AlertTitle>
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
               )}
             </CardContent>
           </Card>

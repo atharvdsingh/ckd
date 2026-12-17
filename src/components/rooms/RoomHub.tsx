@@ -8,12 +8,14 @@ import {
   CheckCircle2,
   Droplets,
   KeyRound,
+  Loader2,
   LogOut,
   PlusCircle,
   ShieldCheck,
   Users,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,6 +36,7 @@ import {
   seedSampleData,
   setAppMeta,
 } from "@/lib/db";
+import { formatAppError } from "@/lib/errors";
 import { triggerHaptic } from "@/lib/native";
 import { signOutSupabase } from "@/lib/supabase";
 import {
@@ -100,10 +103,16 @@ export function RoomHub({
   const [memberDisplayName, setMemberDisplayName] = useState("Family Caregiver");
 
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [loadingAction, setLoadingAction] = useState<
+    "open" | "create" | "sample" | "join" | "signout" | null
+  >(null);
+  const [openingPatientId, setOpeningPatientId] = useState<string | null>(null);
+
+  const busy = loadingAction !== null;
 
   async function handleSelectExistingRoom(patientId: string) {
-    setBusy(true);
+    setLoadingAction("open");
+    setOpeningPatientId(patientId);
     setError(null);
     try {
       await setAppMeta("activePatientId", patientId);
@@ -112,11 +121,10 @@ export function RoomHub({
       }
       await onRoomActivated(patientId);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not open patient room."
-      );
+      setError(formatAppError(err, "Could not open patient room."));
     } finally {
-      setBusy(false);
+      setLoadingAction(null);
+      setOpeningPatientId(null);
     }
   }
 
@@ -141,7 +149,7 @@ export function RoomHub({
       return;
     }
 
-    setBusy(true);
+    setLoadingAction("create");
     try {
       const patientId = await createInitialCustomSetup({
         patientId: createId(),
@@ -168,11 +176,9 @@ export function RoomHub({
       await triggerHaptic("success");
       await onRoomActivated(patientId);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not create patient room."
-      );
+      setError(formatAppError(err, "Could not create patient room."));
     } finally {
-      setBusy(false);
+      setLoadingAction(null);
     }
   }
 
@@ -183,7 +189,7 @@ export function RoomHub({
       return;
     }
 
-    setBusy(true);
+    setLoadingAction("sample");
     try {
       const patientId = await seedSampleData({
         patientId: createId(),
@@ -206,11 +212,9 @@ export function RoomHub({
       await triggerHaptic("success");
       await onRoomActivated(patientId);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Could not create sample room."
-      );
+      setError(formatAppError(err, "Could not create sample room."));
     } finally {
-      setBusy(false);
+      setLoadingAction(null);
     }
   }
 
@@ -231,7 +235,7 @@ export function RoomHub({
       return;
     }
 
-    setBusy(true);
+    setLoadingAction("join");
     try {
       const res = await redeemRemoteInvite(inviteCode, memberDisplayName);
       await pullPatientData(res.patientId);
@@ -240,28 +244,38 @@ export function RoomHub({
       await onRoomActivated(res.patientId);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Invalid, expired, or revoked invite code."
+        formatAppError(err, "Invalid, expired, or revoked invite code.")
       );
     } finally {
-      setBusy(false);
+      setLoadingAction(null);
+    }
+  }
+
+  async function handleSignOut() {
+    setError(null);
+    setLoadingAction("signout");
+    try {
+      await signOutSupabase();
+    } catch (err) {
+      setError(formatAppError(err, "Could not sign out."));
+    } finally {
+      setLoadingAction(null);
     }
   }
 
   return (
     <div className="min-h-dvh bg-background px-4 py-6 pt-safe pb-safe">
       <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 shadow-xs">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-teal-200/80 bg-gradient-to-br from-teal-700 via-teal-600 to-cyan-700 px-4 py-4 text-white shadow-md dark:border-teal-800/80 dark:from-teal-900 dark:via-teal-800 dark:to-cyan-950">
           <div className="flex items-center gap-3">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/25">
               <Droplets className="size-6" />
             </div>
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-foreground">
+              <h1 className="text-lg font-bold tracking-tight text-white">
                 Patient Care Rooms
               </h1>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-teal-100">
                 {isCloudMode
                   ? "Create a room or join with an invite code (no emails shared)"
                   : "Local Offline Workspace"}
@@ -270,11 +284,12 @@ export function RoomHub({
           </div>
 
           <div className="flex items-center gap-1.5">
-            <ThemeToggle />
+            <ThemeToggle className="border-white/20 bg-white/10 text-white hover:bg-white/20" />
             {onCancel && (
               <Button
                 size="sm"
                 variant="secondary"
+                disabled={busy}
                 onClick={onCancel}
                 className="min-h-[44px]"
               >
@@ -284,9 +299,11 @@ export function RoomHub({
             {isCloudMode && (
               <Button
                 size="icon"
-                variant="outline"
+                variant="ghost"
                 aria-label="Sign out"
-                onClick={() => void signOutSupabase()}
+                loading={loadingAction === "signout"}
+                onClick={() => void handleSignOut()}
+                className="border border-white/20 bg-white/10 text-white hover:bg-white/20"
               >
                 <LogOut className="size-4" />
               </Button>
@@ -324,13 +341,17 @@ export function RoomHub({
                         {m.pdMode}
                       </Badge>
                     </div>
-                    <div className="text-xs text-muted-foreground">
-                      Role: <span className="font-semibold">{m.role}</span> •
-                      Shown as &ldquo;{m.displayName}&rdquo;
+                      <div className="text-xs text-muted-foreground">
+                        Role: <span className="font-semibold">{m.role}</span> •
+                        Shown as &ldquo;{m.displayName}&rdquo;
+                      </div>
                     </div>
-                  </div>
-                  <ArrowRight className="size-4 shrink-0 text-primary" />
-                </button>
+                    {openingPatientId === m.patientId ? (
+                      <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
+                    ) : (
+                      <ArrowRight className="size-4 shrink-0 text-primary" />
+                    )}
+                  </button>
               ))}
             </CardContent>
           </Card>
@@ -495,15 +516,19 @@ export function RoomHub({
                 </div>
 
                 {error && (
-                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200">
-                    {error}
-                  </div>
+                  <Alert variant="destructive">
+                    <AlertTriangle />
+                    <AlertTitle>Room Setup Error</AlertTitle>
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
                 )}
 
                 <div className="flex flex-col gap-2 pt-1">
                   <Button
                     size="lg"
                     disabled={busy}
+                    loading={loadingAction === "create"}
+                    loadingText="Creating Room..."
                     onClick={handleCreateCustomRoom}
                     className="w-full"
                   >
@@ -513,6 +538,8 @@ export function RoomHub({
                     size="lg"
                     variant="outline"
                     disabled={busy}
+                    loading={loadingAction === "sample"}
+                    loadingText="Setting Up Demo..."
                     onClick={handleCreateSampleRoom}
                     className="w-full"
                   >
@@ -560,18 +587,22 @@ export function RoomHub({
                 </div>
 
                 {error && (
-                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200">
-                    {error}
-                  </div>
+                  <Alert variant="destructive">
+                    <AlertTriangle />
+                    <AlertTitle>Could Not Join Room</AlertTitle>
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
                 )}
 
                 <Button
                   size="lg"
                   disabled={busy}
+                  loading={loadingAction === "join"}
+                  loadingText="Joining Room..."
                   onClick={handleJoinRoom}
                   className="w-full"
                 >
-                  {busy ? "Joining Room..." : "Join Care Room"}
+                  Join Care Room
                 </Button>
               </CardContent>
             </Card>

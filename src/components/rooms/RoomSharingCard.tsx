@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import {
+  AlertTriangle,
   Bell,
   Copy,
   KeyRound,
   Link2,
   LogOut,
+  RotateCcw,
   Share2,
   ShieldAlert,
   Stethoscope,
@@ -15,6 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import { Share } from "@capacitor/share";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,8 +37,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { clearAllData, clearPatientData } from "@/lib/db";
+import { formatAppError } from "@/lib/errors";
 import { isNativePlatform, triggerHaptic } from "@/lib/native";
 import { getPublicAppUrl, signOutSupabase } from "@/lib/supabase";
 import {
@@ -86,6 +91,10 @@ export function RoomSharingCard({
   const [docDays, setDocDays] = useState<7 | 30 | 0>(30);
 
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loadingCloud, setLoadingCloud] = useState(actor.isCloudMode);
+  const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
+  const [cloudRetrySeq, setCloudRetrySeq] = useState(0);
   const [busy, setBusy] = useState(false);
 
   const [confirmDeleteRoom, setConfirmDeleteRoom] = useState(false);
@@ -99,7 +108,9 @@ export function RoomSharingCard({
 
     void listRemoteMembers(profile.id)
       .then((mList) => {
-        if (active) setMembers(mList);
+        if (!active) return;
+        setMembers(mList);
+        setCloudLoadError(null);
         if (!isOwner) return;
         return Promise.all([
           listRemoteInvites(profile.id),
@@ -110,16 +121,26 @@ export function RoomSharingCard({
           setDoctorLinks(docList);
         });
       })
-      .catch(() => {
-        // Ignore while offline
+      .catch((err) => {
+        if (!active) return;
+        setCloudLoadError(
+          formatAppError(
+            err,
+            "Could not load family room members and sharing links."
+          )
+        );
+      })
+      .finally(() => {
+        if (active) setLoadingCloud(false);
       });
 
     return () => {
       active = false;
     };
-  }, [profile.id, actor.isCloudMode, isOwner]);
+  }, [profile.id, actor.isCloudMode, isOwner, cloudRetrySeq]);
 
   function flash(msg: string) {
+    setErrorMsg(null);
     setStatusMsg(msg);
     setTimeout(() => setStatusMsg(null), 3500);
   }
@@ -130,12 +151,13 @@ export function RoomSharingCard({
       await triggerHaptic("success");
       flash(`${label} copied.`);
     } catch {
-      flash("Copy failed — select and copy manually.");
+      setErrorMsg("Clipboard copy failed — please select and copy manually.");
     }
   }
 
   async function handleGenerateInvite() {
     setBusy(true);
+    setErrorMsg(null);
     try {
       const created = await createRemoteInvite(
         profile.id,
@@ -147,22 +169,29 @@ export function RoomSharingCard({
       await triggerHaptic("success");
       flash(`Invite code ${created.code} created.`);
     } catch (err) {
-      flash(
-        err instanceof Error ? err.message : "Could not create invite code."
-      );
+      setErrorMsg(formatAppError(err, "Could not create invite code."));
     } finally {
       setBusy(false);
     }
   }
 
   async function handleRevokeInvite(id: string) {
-    await revokeRemoteInvite(id);
-    setInvites((prev) => prev.filter((i) => i.id !== id));
-    flash("Invite code revoked.");
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      await revokeRemoteInvite(id);
+      setInvites((prev) => prev.filter((i) => i.id !== id));
+      flash("Invite code revoked.");
+    } catch (err) {
+      setErrorMsg(formatAppError(err, "Could not revoke invite code."));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleCreateDoctorLink() {
     setBusy(true);
+    setErrorMsg(null);
     try {
       const created = await createRemoteDoctorLink(
         profile.id,
@@ -173,43 +202,67 @@ export function RoomSharingCard({
       await triggerHaptic("success");
       flash("No-login doctor link created.");
     } catch (err) {
-      flash(
-        err instanceof Error ? err.message : "Could not create doctor link."
-      );
+      setErrorMsg(formatAppError(err, "Could not create doctor link."));
     } finally {
       setBusy(false);
     }
   }
 
   async function handleRevokeDoctorLink(id: string) {
-    await revokeRemoteDoctorLink(id);
-    setDoctorLinks((prev) => prev.filter((l) => l.id !== id));
-    flash("Doctor link revoked.");
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      await revokeRemoteDoctorLink(id);
+      setDoctorLinks((prev) => prev.filter((l) => l.id !== id));
+      flash("Doctor link revoked.");
+    } catch (err) {
+      setErrorMsg(formatAppError(err, "Could not revoke doctor link."));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleShareUrl(title: string, text: string, url: string) {
-    if (isNativePlatform()) {
-      await Share.share({ title, text, url, dialogTitle: title });
-      return;
+    setErrorMsg(null);
+    try {
+      if (isNativePlatform()) {
+        await Share.share({ title, text, url, dialogTitle: title });
+        return;
+      }
+      await copyText(`${text}\n${url}`, title);
+    } catch (err) {
+      setErrorMsg(formatAppError(err, "Could not open share dialog."));
     }
-    await copyText(`${text}\n${url}`, title);
   }
 
   async function handleRemoveMember(member: RoomMemberInfo) {
-    await removeRemoteMember(member.id);
-    setMembers((prev) => prev.filter((m) => m.id !== member.id));
-    flash(`Removed ${member.displayName}.`);
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      await removeRemoteMember(member.id);
+      setMembers((prev) => prev.filter((m) => m.id !== member.id));
+      flash(`Removed ${member.displayName}.`);
+    } catch (err) {
+      setErrorMsg(formatAppError(err, "Could not remove room member."));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleLeaveOrDeleteRoom() {
     setBusy(true);
+    setErrorMsg(null);
     try {
       if (actor.isCloudMode) {
         if (isOwner) {
           const { getSupabaseClient } = await import("@/lib/supabase");
           const sb = getSupabaseClient();
           if (sb) {
-            await sb.from("patients").delete().eq("id", profile.id);
+            const { error } = await sb
+              .from("patients")
+              .delete()
+              .eq("id", profile.id);
+            if (error) throw error;
           }
         } else {
           const selfMember = members.find((m) => m.userId === actor.userId);
@@ -221,6 +274,10 @@ export function RoomSharingCard({
       await clearPatientData(profile.id);
       setConfirmDeleteRoom(false);
       await onRoomRemoved();
+    } catch (err) {
+      setErrorMsg(
+        formatAppError(err, "Could not update room membership right now.")
+      );
     } finally {
       setBusy(false);
     }
@@ -228,6 +285,7 @@ export function RoomSharingCard({
 
   async function handleDeleteAccount() {
     setBusy(true);
+    setErrorMsg(null);
     try {
       if (actor.isCloudMode) {
         await deleteRemoteAccount();
@@ -236,7 +294,7 @@ export function RoomSharingCard({
       setConfirmDeleteAccount(false);
       await onAccountDeleted();
     } catch (err) {
-      flash(err instanceof Error ? err.message : "Failed to delete account.");
+      setErrorMsg(formatAppError(err, "Failed to delete account."));
       setBusy(false);
     }
   }
@@ -526,19 +584,47 @@ export function RoomSharingCard({
       )}
 
       {/* Active Room Members (Display Names Only — Zero Emails) */}
-      {actor.isCloudMode && members.length > 0 && (
+      {actor.isCloudMode && (loadingCloud || cloudLoadError || members.length > 0) && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Users className="size-5 text-primary" />
-              Care Room Members ({members.length})
+              Care Room Members {!loadingCloud ? `(${members.length})` : ""}
             </CardTitle>
             <CardDescription>
               Only room display names and permission roles are shown.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            {members.map((m) => (
+            {loadingCloud && (
+              <div className="space-y-2">
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
+              </div>
+            )}
+            {!loadingCloud && cloudLoadError && (
+              <Alert variant="destructive">
+                <AlertTriangle />
+                <AlertTitle>Sharing Details Unavailable</AlertTitle>
+                <AlertDescription className="space-y-2">
+                  <p>{cloudLoadError}</p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setLoadingCloud(true);
+                      setCloudLoadError(null);
+                      setCloudRetrySeq((n) => n + 1);
+                    }}
+                  >
+                    <RotateCcw className="size-3.5" />
+                    Retry Loading
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+            {!loadingCloud &&
+              members.map((m) => (
               <div
                 key={m.id}
                 className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-border bg-secondary/35 px-3 py-2"
@@ -564,9 +650,10 @@ export function RoomSharingCard({
                   <Button
                     size="icon"
                     variant="ghost"
+                    disabled={busy}
                     aria-label={`Remove ${m.displayName}`}
                     onClick={() => handleRemoveMember(m)}
-                    className="text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                    className="text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
                   >
                     <UserMinus className="size-4" />
                   </Button>
@@ -577,10 +664,20 @@ export function RoomSharingCard({
         </Card>
       )}
 
+      {errorMsg && (
+        <Alert variant="destructive">
+          <AlertTriangle />
+          <AlertTitle>Action Failed</AlertTitle>
+          <AlertDescription>{errorMsg}</AlertDescription>
+        </Alert>
+      )}
+
       {statusMsg && (
-        <div className="rounded-xl border border-border bg-secondary px-3 py-2 text-center text-xs font-semibold text-foreground">
-          {statusMsg}
-        </div>
+        <Alert variant="success">
+          <AlertDescription className="text-center font-semibold">
+            {statusMsg}
+          </AlertDescription>
+        </Alert>
       )}
 
       {/* Account & Room Controls */}

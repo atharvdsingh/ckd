@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { User } from "@supabase/supabase-js";
 import {
+  AlertTriangle,
   CalendarCheck2,
   ChevronDown,
   Cloud,
@@ -12,15 +13,22 @@ import {
   FileBarChart2,
   RefreshCw,
   SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { AuthGate } from "@/components/auth/AuthGate";
 import { RoomHub } from "@/components/rooms/RoomHub";
+import { AppErrorBoundary } from "@/components/shared/AppErrorBoundary";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
 import { DoctorReportTab } from "@/components/tabs/DoctorReportTab";
 import { RoutineTab } from "@/components/tabs/RoutineTab";
 import { TodayTab } from "@/components/tabs/TodayTab";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { db, getAppMeta, setAppMeta } from "@/lib/db";
+import { formatAppError } from "@/lib/errors";
 import {
   registerAndroidBackButtonListener,
   triggerHaptic,
@@ -58,6 +66,8 @@ export function AppShell() {
     pendingCount: 0,
   });
   const [syncingNow, setSyncingNow] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   useEffect(() => {
     const cleanBack = registerAndroidBackButtonListener();
@@ -87,25 +97,36 @@ export function AppShell() {
     if (!supabase) return;
 
     let mounted = true;
-    void supabase.auth.getSession().then(async ({ data }) => {
-      if (!mounted) return;
-      const nextUser = data.session?.user ?? null;
-      setUser(nextUser);
-      if (nextUser) {
-        try {
-          await fetchAndCacheUserRooms(nextUser.id);
-        } catch {
-          // Allow cached rooms offline
+    void supabase.auth
+      .getSession()
+      .then(async ({ data, error }) => {
+        if (!mounted) return;
+        if (error) {
+          setAuthError(formatAppError(error, "Could not restore your session."));
         }
-      }
-      setAuthReady(true);
-    });
+        const nextUser = data.session?.user ?? null;
+        setUser(nextUser);
+        if (nextUser) {
+          try {
+            await fetchAndCacheUserRooms(nextUser.id);
+          } catch {
+            // Cached rooms in IndexedDB remain available offline
+          }
+        }
+        setAuthReady(true);
+      })
+      .catch((err) => {
+        if (!mounted) return;
+        setAuthError(formatAppError(err, "Unable to reach authentication service."));
+        setAuthReady(true);
+      });
 
     const { data: sub } = supabase.auth.onAuthStateChange(
       (_event, session) => {
         const nextUser = session?.user ?? null;
         setUser(nextUser);
         if (nextUser) {
+          setAuthError(null);
           void fetchAndCacheUserRooms(nextUser.id).catch(() => {});
         }
         setAuthReady(true);
@@ -208,9 +229,17 @@ export function AppShell() {
   const runSync = useCallback(async () => {
     if (!actor || !actor.isCloudMode) return;
     setSyncingNow(true);
+    setSyncError(null);
     try {
       const res = await syncPatientRoom(actor.patientId, actor.role);
       setSyncSummary(res);
+      if (res.status === "offline") {
+        setSyncError(
+          "Could not reach cloud sync right now. Your entries remain safely queued locally."
+        );
+      }
+    } catch (err) {
+      setSyncError(formatAppError(err, "Cloud sync failed."));
     } finally {
       setSyncingNow(false);
     }
@@ -257,12 +286,39 @@ export function AppShell() {
 
   if (!authReady || dbState === undefined) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background px-4 pt-safe pb-safe">
-        <div className="flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
-          <Droplets className="size-7 animate-pulse" />
+      <div className="min-h-dvh bg-background pt-safe pb-safe">
+        <div className="border-b border-border bg-card px-4 py-3">
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex size-10 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-cyan-700 text-white shadow-sm">
+                <Droplets className="size-5 animate-pulse" />
+              </div>
+              <div className="space-y-1.5">
+                <Skeleton className="h-4 w-36" />
+                <Skeleton className="h-3 w-24" />
+              </div>
+            </div>
+            <Skeleton className="h-8 w-20 rounded-full" />
+          </div>
         </div>
-        <div className="text-sm font-semibold text-muted-foreground">
-          Preparing care workspace...
+        <div className="mx-auto max-w-2xl space-y-4 px-4 pt-4">
+          <div className="grid grid-cols-2 gap-2.5">
+            <Skeleton className="h-24 w-full rounded-2xl" />
+            <Skeleton className="h-24 w-full rounded-2xl" />
+            <Skeleton className="h-24 w-full rounded-2xl" />
+            <Skeleton className="h-24 w-full rounded-2xl" />
+          </div>
+          <Skeleton className="h-12 w-full rounded-2xl" />
+          <Card>
+            <CardContent className="space-y-3 p-4">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </CardContent>
+          </Card>
+          <p className="text-center text-xs font-medium text-muted-foreground">
+            Loading your care workspace...
+          </p>
         </div>
       </div>
     );
@@ -270,10 +326,20 @@ export function AppShell() {
 
   // Gate 1: Must sign in first when cloud is configured (or choose local preview when unconfigured)
   if (cloudConfigured && !user) {
-    return <AuthGate onEnableLocalDemo={() => setLocalDemoMode(true)} />;
+    return (
+      <AuthGate
+        initialError={authError}
+        onEnableLocalDemo={() => setLocalDemoMode(true)}
+      />
+    );
   }
   if (!cloudConfigured && !localDemoMode) {
-    return <AuthGate onEnableLocalDemo={() => setLocalDemoMode(true)} />;
+    return (
+      <AuthGate
+        initialError={authError}
+        onEnableLocalDemo={() => setLocalDemoMode(true)}
+      />
+    );
   }
 
   // Gate 2: Create or Join a Patient Room (Many-to-Many)
@@ -320,22 +386,22 @@ export function AppShell() {
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       {/* Top Clinical Header with Room Switcher + Role + Sync Status */}
-      <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm pt-safe">
+      <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-md shadow-xs pt-safe">
         <div className="mx-auto flex w-full max-w-2xl items-center justify-between gap-2 px-4 py-2.5">
           <button
             type="button"
             onClick={() => setShowRoomHub(true)}
-            className="flex min-h-[44px] min-w-0 items-center gap-2.5 rounded-xl pr-2 text-left hover:bg-secondary/70"
+            className="flex min-h-[44px] min-w-0 items-center gap-2.5 rounded-xl pr-2 text-left transition-colors hover:bg-secondary/70"
           >
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-cyan-700 text-white shadow-xs">
               <Droplets className="size-5" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1 text-base font-bold leading-tight text-foreground">
                 <span className="truncate">{profile.fullName}</span>
-                <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                <ChevronDown className="size-4 shrink-0 text-primary" />
               </div>
-              <div className="text-[11px] text-muted-foreground">
+              <div className="text-[11px] font-medium text-muted-foreground">
                 Dry Wt {profile.targetDryWeightKg.toFixed(1)} kg •{" "}
                 {profile.pdMode}
               </div>
@@ -349,7 +415,7 @@ export function AppShell() {
                   ? "default"
                   : actor.role === "CAREGIVER"
                     ? "success"
-                    : "outline"
+                    : "info"
               }
               className="text-[10px]"
             >
@@ -360,10 +426,10 @@ export function AppShell() {
               onClick={() => void runSync()}
               disabled={!isCloudMode || syncingNow}
               className={cn(
-                "inline-flex min-h-[36px] items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold",
+                "inline-flex min-h-[36px] items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-colors",
                 syncSummary.status === "offline"
                   ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200"
-                  : "border-border bg-secondary text-secondary-foreground"
+                  : "border-border bg-secondary text-secondary-foreground hover:bg-accent"
               )}
             >
               {syncSummary.status === "offline" ? (
@@ -371,7 +437,7 @@ export function AppShell() {
               ) : syncingNow ? (
                 <RefreshCw className="size-3 animate-spin" />
               ) : (
-                <Cloud className="size-3 text-foreground" />
+                <Cloud className="size-3 text-primary" />
               )}
               {syncLabel}
             </button>
@@ -381,38 +447,71 @@ export function AppShell() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-4 pb-28">
-        {activeTab === "today" && (
-          <TodayTab profile={profile} records={records} actor={actor} />
+      <main className="mx-auto w-full max-w-2xl flex-1 space-y-4 px-4 pt-4 pb-28">
+        {syncError && (
+          <Alert variant="warning">
+            <AlertTriangle />
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-1">
+                <AlertTitle>Cloud Sync Notice</AlertTitle>
+                <AlertDescription>{syncError}</AlertDescription>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={syncingNow}
+                  onClick={() => void runSync()}
+                  className="min-h-[36px]"
+                >
+                  Retry
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Dismiss sync warning"
+                  onClick={() => setSyncError(null)}
+                  className="min-h-[36px] min-w-[36px]"
+                >
+                  <X className="size-4" />
+                </Button>
+              </div>
+            </div>
+          </Alert>
         )}
-        {activeTab === "routine" && (
-          <RoutineTab
-            profile={profile}
-            records={records}
-            actor={actor}
-            caregiverAlarmsOptIn={dbState.caregiverAlarmsOptIn}
-            onToggleCaregiverAlarms={async (enabled) => {
-              await setAppMeta(
-                "caregiverAlarmsOptIn",
-                enabled ? "true" : "false"
-              );
-            }}
-            onRoomRemoved={async () => {
-              if (user) {
-                await fetchAndCacheUserRooms(user.id).catch(() => {});
-              }
-              await setAppMeta("activePatientId", null);
-              setShowRoomHub(true);
-            }}
-            onAccountDeleted={async () => {
-              setUser(null);
-              setShowRoomHub(false);
-            }}
-          />
-        )}
-        {activeTab === "report" && (
-          <DoctorReportTab profile={profile} records={records} />
-        )}
+        <AppErrorBoundary title="Tab failed to render">
+          {activeTab === "today" && (
+            <TodayTab profile={profile} records={records} actor={actor} />
+          )}
+          {activeTab === "routine" && (
+            <RoutineTab
+              profile={profile}
+              records={records}
+              actor={actor}
+              caregiverAlarmsOptIn={dbState.caregiverAlarmsOptIn}
+              onToggleCaregiverAlarms={async (enabled) => {
+                await setAppMeta(
+                  "caregiverAlarmsOptIn",
+                  enabled ? "true" : "false"
+                );
+              }}
+              onRoomRemoved={async () => {
+                if (user) {
+                  await fetchAndCacheUserRooms(user.id).catch(() => {});
+                }
+                await setAppMeta("activePatientId", null);
+                setShowRoomHub(true);
+              }}
+              onAccountDeleted={async () => {
+                setUser(null);
+                setShowRoomHub(false);
+              }}
+            />
+          )}
+          {activeTab === "report" && (
+            <DoctorReportTab profile={profile} records={records} />
+          )}
+        </AppErrorBoundary>
       </main>
 
       {/* Fixed Bottom Navigation Bar */}

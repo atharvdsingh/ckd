@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Clock } from "lucide-react";
+import { AlertTriangle, Clock } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -20,6 +21,7 @@ import {
   getCurrentHHmm,
   isoToHHmm,
 } from "@/lib/clinical";
+import { formatAppError } from "@/lib/errors";
 import { triggerHaptic } from "@/lib/native";
 
 export type TimeEditTarget =
@@ -74,8 +76,10 @@ function TimeEditForm({
     target.kind === "pd" ? isoToHHmm(target.drainEndedAt) : "12:20"
   );
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function handleSave() {
+    setError(null);
     setSaving(true);
     try {
       if (target.kind === "single") {
@@ -90,6 +94,8 @@ function TimeEditForm({
       }
       await triggerHaptic("success");
       onClose();
+    } catch (err) {
+      setError(formatAppError(err, "Could not update timestamps."));
     } finally {
       setSaving(false);
     }
@@ -217,9 +223,21 @@ function TimeEditForm({
         </div>
       )}
 
+      {error && (
+        <Alert variant="destructive" className="my-2">
+          <AlertTriangle />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
       <DrawerFooter>
-        <Button size="lg" disabled={saving} onClick={handleSave}>
-          {saving ? "Saving..." : "Save Timestamp"}
+        <Button
+          size="lg"
+          loading={saving}
+          loadingText="Saving..."
+          onClick={handleSave}
+        >
+          Save Timestamp
         </Button>
         <Button variant="ghost" onClick={onClose}>
           Cancel

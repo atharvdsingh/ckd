@@ -1,14 +1,52 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, Droplets, ShieldCheck, Stethoscope } from "lucide-react";
+import {
+  AlertTriangle,
+  RotateCcw,
+  ShieldCheck,
+  Stethoscope,
+} from "lucide-react";
+import { AppErrorBoundary } from "@/components/shared/AppErrorBoundary";
 import { DoctorReportTab } from "@/components/tabs/DoctorReportTab";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { formatAppError } from "@/lib/errors";
 import { fetchSharedDoctorReport } from "@/lib/sync";
 import type { AllDatabaseRecords, PatientProfile } from "@/lib/types";
+
+function DoctorViewSkeleton() {
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardContent className="grid grid-cols-2 gap-3 p-4">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <Skeleton className="h-5 w-48" />
+          <Skeleton className="h-[210px] w-full" />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardContent className="space-y-2.5 p-4">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
 
 function DoctorShareViewInner() {
   const searchParams = useSearchParams();
@@ -24,6 +62,14 @@ function DoctorShareViewInner() {
     profile: PatientProfile;
     records: AllDatabaseRecords;
   } | null>(null);
+  const [retrySeq, setRetrySeq] = useState(0);
+
+  const loadReport = useCallback(() => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    setRetrySeq((n) => n + 1);
+  }, [token]);
 
   useEffect(() => {
     if (!token) return;
@@ -38,9 +84,10 @@ function DoctorShareViewInner() {
       .catch((err) => {
         if (!active) return;
         setError(
-          err instanceof Error
-            ? err.message
-            : "This report link is invalid, expired, or has been revoked."
+          formatAppError(
+            err,
+            "This report link is invalid, expired, or has been revoked."
+          )
         );
       })
       .finally(() => {
@@ -50,79 +97,81 @@ function DoctorShareViewInner() {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, retrySeq]);
 
   return (
     <div className="min-h-dvh bg-background px-4 py-5 pt-safe pb-safe">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-        <header className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 shadow-xs">
+        <header className="flex items-center justify-between gap-3 rounded-2xl border border-teal-200/80 bg-gradient-to-br from-teal-700 via-teal-600 to-cyan-700 px-4 py-3.5 text-white shadow-md dark:border-teal-800/80 dark:from-teal-900 dark:via-teal-800 dark:to-cyan-950">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/15 text-white ring-1 ring-white/25">
               <Stethoscope className="size-5" />
             </div>
             <div>
-              <h1 className="text-base font-bold text-foreground">
+              <h1 className="text-base font-bold text-white">
                 Read-Only Physician Review
               </h1>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-teal-100">
                 PD &amp; Kidney Care Log • Secure Token View
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant="secondary">Read-Only</Badge>
-            <ThemeToggle className="min-h-[38px] min-w-[38px]" />
+            <Badge className="border-white/25 bg-white/15 text-white">
+              Read-Only
+            </Badge>
+            <ThemeToggle className="min-h-[38px] min-w-[38px] border-white/20 bg-white/10 text-white hover:bg-white/20" />
           </div>
         </header>
 
-        {loading && (
-          <Card>
-            <CardContent className="flex flex-col items-center gap-2 p-8 text-sm text-muted-foreground">
-              <Droplets className="size-6 animate-pulse text-primary" />
-              Loading patient clinical summary...
-            </CardContent>
-          </Card>
-        )}
+        {loading && <DoctorViewSkeleton />}
 
         {!loading && error && (
-          <Card className="border-red-200 bg-red-50/70 dark:border-red-900 dark:bg-red-950/40">
+          <Card className="border-rose-200 dark:border-rose-900">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-red-900 dark:text-red-200">
-                <AlertTriangle className="size-5 text-red-600 dark:text-red-400" />
+              <CardTitle className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
+                <AlertTriangle className="size-5" />
                 Report Unavailable
               </CardTitle>
             </CardHeader>
-            <CardContent className="text-sm text-red-800 dark:text-red-200">
-              {error}
+            <CardContent className="space-y-3">
+              <Alert variant="destructive">
+                <AlertTriangle />
+                <AlertTitle>Unable to Load Shared Summary</AlertTitle>
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+              {Boolean(token) && (
+                <Button variant="outline" onClick={loadReport}>
+                  <RotateCcw className="size-4" />
+                  Try Again
+                </Button>
+              )}
             </CardContent>
           </Card>
         )}
 
         {!loading && payload && (
-          <>
-            <Card className="border-border bg-secondary/50">
-              <CardContent className="flex flex-wrap items-center justify-between gap-2 p-3.5 text-xs text-foreground">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="size-4 shrink-0 text-primary" />
-                  <span>
-                    Shared for: <strong>{payload.shareLabel}</strong> • Patient:{" "}
-                    <strong>{payload.profile.fullName}</strong> (
-                    {payload.profile.pdMode})
-                  </span>
-                </div>
-                <span className="text-muted-foreground">
+          <AppErrorBoundary title="Could not render clinical report">
+            <Alert variant="info">
+              <ShieldCheck />
+              <AlertTitle>
+                Patient: {payload.profile.fullName} ({payload.profile.pdMode})
+              </AlertTitle>
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                <span>Shared for: {payload.shareLabel}</span>
+                <span>
                   {payload.expiresAt
                     ? `Expires ${new Date(payload.expiresAt).toLocaleDateString()}`
                     : "Active link"}
                 </span>
-              </CardContent>
-            </Card>
+              </AlertDescription>
+            </Alert>
 
             <DoctorReportTab
               profile={payload.profile}
               records={payload.records}
             />
-          </>
+          </AppErrorBoundary>
         )}
       </div>
     </div>
@@ -133,8 +182,10 @@ export default function DoctorViewPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-dvh items-center justify-center bg-background text-sm text-muted-foreground">
-          Loading shared doctor report...
+        <div className="min-h-dvh bg-background px-4 py-5 pt-safe pb-safe">
+          <div className="mx-auto w-full max-w-2xl">
+            <DoctorViewSkeleton />
+          </div>
         </div>
       }
     >

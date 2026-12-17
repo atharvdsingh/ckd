@@ -41,6 +41,7 @@ import {
   VitalLogDrawer,
   type VitalDrawerRequest,
 } from "@/components/shared/VitalLogDrawer";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -61,6 +62,7 @@ import {
   shiftDateStr,
 } from "@/lib/clinical";
 import { createId, db } from "@/lib/db";
+import { formatAppError } from "@/lib/errors";
 import { triggerHaptic } from "@/lib/native";
 import {
   BOWEL_MOVEMENT_STATUSES,
@@ -152,6 +154,7 @@ export function TodayTab({
   const [quickBm, setQuickBm] = useState<BowelMovementStatus | null>(null);
   const [quickVitalError, setQuickVitalError] = useState<string | null>(null);
   const [quickSaving, setQuickSaving] = useState(false);
+  const [medError, setMedError] = useState<string | null>(null);
 
   const todayStr = getTodayDateStr();
   const isToday = selectedDateStr === todayStr;
@@ -440,8 +443,8 @@ export function TodayTab({
       setQuickDia("");
       setQuickBpm("");
       setQuickBm(null);
-    } catch {
-      setQuickVitalError("Could not save quick reading.");
+    } catch (err) {
+      setQuickVitalError(formatAppError(err, "Could not save quick reading."));
     } finally {
       setQuickSaving(false);
     }
@@ -453,37 +456,42 @@ export function TodayTab({
     existingLog?: MedicationLog
   ) {
     if (!canEditLogs) return;
-    let resolvedId = existingLog?.id;
-    if (!resolvedId) {
-      const dupe = (
-        await db.medicationLogs.where("dateStr").equals(selectedDateStr).toArray()
-      ).find(
-        (l) =>
-          !l.deletedAt &&
-          l.patientId === actor.patientId &&
-          l.doseTimeId === doseTime.id
-      );
-      if (dupe) resolvedId = dupe.id;
-    }
+    setMedError(null);
+    try {
+      let resolvedId = existingLog?.id;
+      if (!resolvedId) {
+        const dupe = (
+          await db.medicationLogs.where("dateStr").equals(selectedDateStr).toArray()
+        ).find(
+          (l) =>
+            !l.deletedAt &&
+            l.patientId === actor.patientId &&
+            l.doseTimeId === doseTime.id
+        );
+        if (dupe) resolvedId = dupe.id;
+      }
 
-    const nowIso = new Date().toISOString();
-    const record: MedicationLog = {
-      id: resolvedId ?? createId(),
-      patientId: actor.patientId,
-      dateStr: selectedDateStr,
-      medicationId: medication.id,
-      doseTimeId: doseTime.id,
-      scheduledFor: doseTime.scheduledTime,
-      status: "TAKEN",
-      actionAt: nowIso,
-      loggedByUserId: actor.userId,
-      loggedByName: actor.displayName,
-      updatedAt: nowIso,
-      deletedAt: null,
-      syncStatus: "pending",
-    };
-    await db.medicationLogs.put(record);
-    await triggerHaptic("success");
+      const nowIso = new Date().toISOString();
+      const record: MedicationLog = {
+        id: resolvedId ?? createId(),
+        patientId: actor.patientId,
+        dateStr: selectedDateStr,
+        medicationId: medication.id,
+        doseTimeId: doseTime.id,
+        scheduledFor: doseTime.scheduledTime,
+        status: "TAKEN",
+        actionAt: nowIso,
+        loggedByUserId: actor.userId,
+        loggedByName: actor.displayName,
+        updatedAt: nowIso,
+        deletedAt: null,
+        syncStatus: "pending",
+      };
+      await db.medicationLogs.put(record);
+      await triggerHaptic("success");
+    } catch (err) {
+      setMedError(formatAppError(err, "Could not record medication dose."));
+    }
   }
 
   function renderFeedItem(item: FeedItem) {
@@ -1052,14 +1060,16 @@ export function TodayTab({
         <Card
           className={cn(
             fluidRatio > 1
-              ? "border-amber-300 bg-amber-50/40 dark:border-amber-800 dark:bg-amber-950/30"
-              : "border-border"
+              ? "border-amber-300 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/30"
+              : "border-sky-200/80 bg-gradient-to-br from-sky-50/70 to-card dark:border-sky-900/60 dark:from-sky-950/30 dark:to-card"
           )}
         >
           <CardContent className="p-3.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
+            <div className="flex items-center justify-between text-xs font-semibold text-sky-900 dark:text-sky-200">
               <span>Net Fluid Balance</span>
-              <Droplets className="size-3.5 text-foreground" />
+              <span className="flex size-6 items-center justify-center rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
+                <Droplets className="size-3.5" />
+              </span>
             </div>
             <div
               className={cn(
@@ -1090,14 +1100,16 @@ export function TodayTab({
               ((summary.latestBp.systolic ?? 0) >= 160 ||
                 (summary.latestBp.diastolic ?? 0) >= 100 ||
                 (summary.latestBp.systolic ?? 120) <= 90)
-              ? "border-red-300 bg-red-50/40 dark:border-red-900 dark:bg-red-950/35"
-              : "border-border"
+              ? "border-rose-300 bg-rose-50/60 dark:border-rose-900 dark:bg-rose-950/35"
+              : "border-rose-200/80 bg-gradient-to-br from-rose-50/60 to-card dark:border-rose-900/60 dark:from-rose-950/25 dark:to-card"
           )}
         >
           <CardContent className="p-3.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
+            <div className="flex items-center justify-between text-xs font-semibold text-rose-900 dark:text-rose-200">
               <span>Latest BP</span>
-              <HeartPulse className="size-3.5 text-foreground" />
+              <span className="flex size-6 items-center justify-center rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-300">
+                <HeartPulse className="size-3.5" />
+              </span>
             </div>
             <div className="mt-1 text-xl font-extrabold tracking-tight text-foreground">
               {summary.latestBp
@@ -1119,11 +1131,13 @@ export function TodayTab({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-teal-200/80 bg-gradient-to-br from-teal-50/70 to-card dark:border-teal-900/60 dark:from-teal-950/30 dark:to-card">
           <CardContent className="p-3.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
+            <div className="flex items-center justify-between text-xs font-semibold text-teal-900 dark:text-teal-200">
               <span>Dry Weight</span>
-              <Scale className="size-3.5 text-foreground" />
+              <span className="flex size-6 items-center justify-center rounded-lg bg-teal-100 text-teal-700 dark:bg-teal-900/60 dark:text-teal-300">
+                <Scale className="size-3.5" />
+              </span>
             </div>
             <div className="mt-1 text-xl font-extrabold tracking-tight text-foreground">
               {summary.latestDryWeight?.weightKg !== undefined
@@ -1157,18 +1171,20 @@ export function TodayTab({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-violet-200/80 bg-gradient-to-br from-violet-50/70 to-card dark:border-violet-900/60 dark:from-violet-950/25 dark:to-card">
           <CardContent className="p-3.5">
-            <div className="flex items-center justify-between text-xs font-semibold text-muted-foreground">
+            <div className="flex items-center justify-between text-xs font-semibold text-violet-900 dark:text-violet-200">
               <span>Medications</span>
-              <Pill className="size-3.5 text-foreground" />
+              <span className="flex size-6 items-center justify-center rounded-lg bg-violet-100 text-violet-700 dark:bg-violet-900/60 dark:text-violet-300">
+                <Pill className="size-3.5" />
+              </span>
             </div>
             <div className="mt-1 text-xl font-extrabold tracking-tight text-foreground">
               {summary.medTakenCount} / {summary.medTotalCount}
             </div>
             <div className="mt-1 text-[11px] leading-tight text-muted-foreground">
               {summary.medSkippedCount > 0 ? (
-                <span className="font-semibold text-red-700 dark:text-red-300">
+                <span className="font-semibold text-rose-700 dark:text-rose-300">
                   {summary.medSkippedCount} skipped today
                 </span>
               ) : summary.medTotalCount === 0 ? (
@@ -1377,19 +1393,21 @@ export function TodayTab({
                   </div>
 
                   {quickVitalError && (
-                    <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-300">
-                      {quickVitalError}
-                    </div>
+                    <Alert variant="destructive">
+                      <AlertTriangle />
+                      <AlertDescription>{quickVitalError}</AlertDescription>
+                    </Alert>
                   )}
 
                   <div className="flex flex-wrap gap-2">
                     <Button
                       size="sm"
-                      disabled={quickSaving}
+                      loading={quickSaving}
+                      loadingText="Saving..."
                       onClick={handleQuickSaveBpBm}
                       className="flex-1"
                     >
-                      {quickSaving ? "Saving..." : "Save BP & BM"}
+                      Save BP &amp; BM
                     </Button>
                     <Button
                       size="sm"
@@ -1515,6 +1533,13 @@ export function TodayTab({
                 </Badge>
               )}
             </div>
+
+            {medError && (
+              <Alert variant="destructive">
+                <AlertTriangle />
+                <AlertDescription>{medError}</AlertDescription>
+              </Alert>
+            )}
 
             {medItems.length === 0 ? (
               <Card>
