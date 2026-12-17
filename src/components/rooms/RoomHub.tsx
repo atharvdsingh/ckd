@@ -1,0 +1,583 @@
+"use client";
+
+import { useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Droplets,
+  KeyRound,
+  LogOut,
+  PlusCircle,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
+import { ThemeToggle } from "@/components/theme/ThemeProvider";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  createId,
+  createInitialCustomSetup,
+  db,
+  seedSampleData,
+  setAppMeta,
+} from "@/lib/db";
+import { triggerHaptic } from "@/lib/native";
+import { signOutSupabase } from "@/lib/supabase";
+import {
+  createRemotePatientRoom,
+  pullPatientData,
+  pushPendingChanges,
+  redeemRemoteInvite,
+} from "@/lib/sync";
+import type { PdMode, RoomMembership } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const PD_MODE_OPTIONS: {
+  value: PdMode;
+  title: string;
+  subtitle: string;
+}[] = [
+  {
+    value: "CAPD",
+    title: "CAPD",
+    subtitle: "Manual daytime bag exchanges (3–4x/day)",
+  },
+  {
+    value: "APD",
+    title: "APD (Cycler)",
+    subtitle: "Automated overnight cycler machine",
+  },
+  {
+    value: "HYBRID",
+    title: "Hybrid / CCPD",
+    subtitle: "Overnight cycler + daytime manual exchange",
+  },
+];
+
+export function RoomHub({
+  memberships,
+  userId,
+  isCloudMode,
+  initialInviteCode,
+  onRoomActivated,
+  onCancel,
+}: {
+  memberships: RoomMembership[];
+  userId?: string;
+  isCloudMode: boolean;
+  initialInviteCode?: string | null;
+  onRoomActivated: (patientId: string) => Promise<void>;
+  onCancel?: () => void;
+}) {
+  const [activeTab, setActiveTab] = useState<"create" | "join">(
+    initialInviteCode ? "join" : "create"
+  );
+
+  // Create Patient Room state
+  const [ownerDisplayName, setOwnerDisplayName] = useState("Primary Owner");
+  const [fullName, setFullName] = useState("");
+  const [age, setAge] = useState("");
+  const [pdMode, setPdMode] = useState<PdMode>("CAPD");
+  const [dryWeight, setDryWeight] = useState("68.0");
+  const [fluidLimit, setFluidLimit] = useState("1000");
+  const [acceptedDisclaimer, setAcceptedDisclaimer] = useState(false);
+
+  // Join Room state
+  const [inviteCode, setInviteCode] = useState(initialInviteCode ?? "");
+  const [memberDisplayName, setMemberDisplayName] = useState("Family Caregiver");
+
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function handleSelectExistingRoom(patientId: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await setAppMeta("activePatientId", patientId);
+      if (isCloudMode) {
+        await pullPatientData(patientId);
+      }
+      await onRoomActivated(patientId);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not open patient room."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCreateCustomRoom() {
+    setError(null);
+    if (!acceptedDisclaimer) {
+      setError("Please confirm the Medical Disclaimer before continuing.");
+      return;
+    }
+    const wt = Number(dryWeight);
+    const fl = Number(fluidLimit);
+    if (!fullName.trim()) {
+      setError("Please enter the patient's name.");
+      return;
+    }
+    if (!Number.isFinite(wt) || wt <= 15 || wt > 250) {
+      setError("Please enter a valid target dry weight in kg.");
+      return;
+    }
+    if (!Number.isFinite(fl) || fl < 0 || fl > 5000) {
+      setError("Please enter a valid daily fluid limit in ml.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const patientId = await createInitialCustomSetup({
+        patientId: createId(),
+        fullName: fullName.trim(),
+        age: age.trim() ? Number(age) : undefined,
+        pdMode,
+        targetDryWeightKg: wt,
+        dailyFluidLimitMl: fl,
+        ownerDisplayName: ownerDisplayName.trim() || "Primary Owner",
+        ownerUserId: userId,
+        replaceAllLocal: false,
+      });
+
+      if (isCloudMode) {
+        const profile = await db.patientProfile.get(patientId);
+        if (profile) {
+          await createRemotePatientRoom(
+            profile,
+            ownerDisplayName.trim() || "Primary Owner"
+          );
+        }
+      }
+
+      await triggerHaptic("success");
+      await onRoomActivated(patientId);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not create patient room."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCreateSampleRoom() {
+    setError(null);
+    if (!acceptedDisclaimer) {
+      setError("Please confirm the Medical Disclaimer before continuing.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const patientId = await seedSampleData({
+        patientId: createId(),
+        ownerDisplayName: ownerDisplayName.trim() || "Primary Owner",
+        ownerUserId: userId,
+        replaceAllLocal: false,
+      });
+
+      if (isCloudMode) {
+        const profile = await db.patientProfile.get(patientId);
+        if (profile) {
+          await createRemotePatientRoom(
+            profile,
+            ownerDisplayName.trim() || "Primary Owner"
+          );
+          await pushPendingChanges(patientId, "OWNER");
+        }
+      }
+
+      await triggerHaptic("success");
+      await onRoomActivated(patientId);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not create sample room."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleJoinRoom() {
+    setError(null);
+    if (!isCloudMode) {
+      setError(
+        "Joining another user's room via invite code requires Supabase cloud mode."
+      );
+      return;
+    }
+    if (!inviteCode.trim()) {
+      setError("Enter the invite code shared by the patient room owner.");
+      return;
+    }
+    if (!memberDisplayName.trim()) {
+      setError("Enter a display name (e.g. Son, Spouse, Nurse).");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const res = await redeemRemoteInvite(inviteCode, memberDisplayName);
+      await pullPatientData(res.patientId);
+      await setAppMeta("activePatientId", res.patientId);
+      await triggerHaptic("success");
+      await onRoomActivated(res.patientId);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Invalid, expired, or revoked invite code."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="min-h-dvh bg-background px-4 py-6 pt-safe pb-safe">
+      <div className="mx-auto flex w-full max-w-lg flex-col gap-4">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 shadow-xs">
+          <div className="flex items-center gap-3">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+              <Droplets className="size-6" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold tracking-tight text-foreground">
+                Patient Care Rooms
+              </h1>
+              <p className="text-xs text-muted-foreground">
+                {isCloudMode
+                  ? "Create a room or join with an invite code (no emails shared)"
+                  : "Local Offline Workspace"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <ThemeToggle />
+            {onCancel && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={onCancel}
+                className="min-h-[44px]"
+              >
+                Back
+              </Button>
+            )}
+            {isCloudMode && (
+              <Button
+                size="icon"
+                variant="outline"
+                aria-label="Sign out"
+                onClick={() => void signOutSupabase()}
+              >
+                <LogOut className="size-4" />
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Existing Rooms */}
+        {memberships.length > 0 && (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Users className="size-4 text-primary" />
+                Your Care Rooms ({memberships.length})
+              </CardTitle>
+              <CardDescription>
+                Tap any room to switch active patient profile.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {memberships.map((m) => (
+                <button
+                  key={m.patientId}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleSelectExistingRoom(m.patientId)}
+                  className="flex min-h-[52px] w-full items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5 text-left transition-colors hover:bg-accent"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-foreground">
+                        {m.patientName}
+                      </span>
+                      <Badge variant="outline" className="text-[10px]">
+                        {m.pdMode}
+                      </Badge>
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      Role: <span className="font-semibold">{m.role}</span> •
+                      Shown as &ldquo;{m.displayName}&rdquo;
+                    </div>
+                  </div>
+                  <ArrowRight className="size-4 shrink-0 text-primary" />
+                </button>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Create vs Join Tabs */}
+        <Tabs
+          value={activeTab}
+          onValueChange={(v) => setActiveTab(v as "create" | "join")}
+        >
+          <TabsList>
+            <TabsTrigger value="create">
+              <PlusCircle className="mr-1.5 size-4" />
+              Create Patient Room
+            </TabsTrigger>
+            <TabsTrigger value="join">
+              <KeyRound className="mr-1.5 size-4" />
+              Join with Code
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="create" className="space-y-4">
+            <Card className="border-amber-300 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/35">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-amber-950 dark:text-amber-200">
+                  <AlertTriangle className="size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  Important Medical Disclaimer
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs text-amber-950/90 dark:text-amber-100/90">
+                <p className="leading-relaxed">
+                  This app is a <strong>personal care-log journal</strong>—not a
+                  medical device. It does not diagnose, treat, or replace your
+                  nephrologist or PD nurse. Always contact your clinic for
+                  cloudy effluent or clinical decisions.
+                </p>
+                <label
+                  htmlFor="room-disclaimer-toggle"
+                  className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-xl border border-amber-300 bg-card px-3 py-2 dark:border-amber-800"
+                >
+                  <span className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                    <ShieldCheck className="size-4 text-primary" />
+                    I understand &amp; agree to continue
+                  </span>
+                  <Switch
+                    id="room-disclaimer-toggle"
+                    checked={acceptedDisclaimer}
+                    onCheckedChange={setAcceptedDisclaimer}
+                  />
+                </label>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Activity className="size-5 text-primary" />
+                  New Patient Room (Owner Setup)
+                </CardTitle>
+                <CardDescription>
+                  Only you (the Owner) can edit targets, medications, alarms,
+                  and invite codes.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3.5">
+                <div className="space-y-1">
+                  <Label htmlFor="hub-owner-name">
+                    Your Display Name in Room (No Gmail Shown)
+                  </Label>
+                  <Input
+                    id="hub-owner-name"
+                    placeholder="e.g. Primary Owner / Rahul"
+                    value={ownerDisplayName}
+                    onChange={(e) => setOwnerDisplayName(e.target.value)}
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="col-span-2 space-y-1">
+                    <Label htmlFor="hub-patient-name">Patient Name</Label>
+                    <Input
+                      id="hub-patient-name"
+                      placeholder="e.g. Rajesh Sharma"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="hub-age">Age</Label>
+                    <Input
+                      id="hub-age"
+                      type="number"
+                      inputMode="numeric"
+                      placeholder="58"
+                      value={age}
+                      onChange={(e) => setAge(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <Label>Peritoneal Dialysis Modality</Label>
+                  <div className="grid grid-cols-1 gap-2">
+                    {PD_MODE_OPTIONS.map((opt) => {
+                      const selected = pdMode === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setPdMode(opt.value)}
+                          className={cn(
+                            "flex min-h-[44px] w-full items-center justify-between rounded-xl border px-3.5 py-2 text-left transition-colors",
+                            selected
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-card text-foreground hover:bg-secondary/60"
+                          )}
+                        >
+                          <div>
+                            <div className="text-sm font-bold">{opt.title}</div>
+                            <div
+                              className={cn(
+                                "text-xs",
+                                selected
+                                  ? "text-primary-foreground/80"
+                                  : "text-muted-foreground"
+                              )}
+                            >
+                              {opt.subtitle}
+                            </div>
+                          </div>
+                          {selected && (
+                            <CheckCircle2 className="size-5 shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <Label htmlFor="hub-dry-wt">Target Dry Weight (kg)</Label>
+                    <Input
+                      id="hub-dry-wt"
+                      type="number"
+                      step="0.1"
+                      inputMode="decimal"
+                      value={dryWeight}
+                      onChange={(e) => setDryWeight(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="hub-fluid">Daily Fluid Limit (ml)</Label>
+                    <Input
+                      id="hub-fluid"
+                      type="number"
+                      inputMode="numeric"
+                      value={fluidLimit}
+                      onChange={(e) => setFluidLimit(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {error && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200">
+                    {error}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2 pt-1">
+                  <Button
+                    size="lg"
+                    disabled={busy}
+                    onClick={handleCreateCustomRoom}
+                    className="w-full"
+                  >
+                    Create Patient Room
+                  </Button>
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={handleCreateSampleRoom}
+                    className="w-full"
+                  >
+                    Create Sample Demo Room (7-Day Data)
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="join" className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <KeyRound className="size-5 text-primary" />
+                  Join a Patient Care Room
+                </CardTitle>
+                <CardDescription>
+                  Enter the invite code shared by the Room Owner. Your role
+                  (Caregiver or Read-Only Viewer) is attached to that code.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3.5">
+                <div className="space-y-1">
+                  <Label htmlFor="join-code">Invite Code</Label>
+                  <Input
+                    id="join-code"
+                    placeholder="e.g. PD-7K9M2A"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                    className="font-mono text-base uppercase tracking-wider"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="join-display-name">
+                    Your Display Name (No Gmail Shown)
+                  </Label>
+                  <Input
+                    id="join-display-name"
+                    placeholder="e.g. Spouse / Son / Dr. Mehta"
+                    value={memberDisplayName}
+                    onChange={(e) => setMemberDisplayName(e.target.value)}
+                  />
+                </div>
+
+                {error && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200">
+                    {error}
+                  </div>
+                )}
+
+                <Button
+                  size="lg"
+                  disabled={busy}
+                  onClick={handleJoinRoom}
+                  className="w-full"
+                >
+                  {busy ? "Joining Room..." : "Join Care Room"}
+                </Button>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,17 @@
+{
+  "name": "PD & Kidney Care Log",
+  "short_name": "PD Care Log",
+  "description": "Offline-first CKD Stage 5, Peritoneal Dialysis, Blood Pressure, Fluid Balance, and Medication Adherence Tracker.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090b",
+  "theme_color": "#18181b",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "48x48",
+      "type": "image/x-icon"
+    }
+  ]
+}
