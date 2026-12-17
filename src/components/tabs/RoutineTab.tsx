@@ -52,6 +52,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   createId,
   db,
@@ -231,24 +232,25 @@ function PatientSettingsCard({
 
         <div className="space-y-1">
           <Label className="text-xs">PD Modality</Label>
-          <div className="grid grid-cols-3 gap-2">
+          <ToggleGroup
+            type="single"
+            value={pdMode}
+            onValueChange={(v) => {
+              if (v) setPdMode(v as PdMode);
+            }}
+            disabled={!isOwner}
+            className="grid grid-cols-3 gap-2"
+          >
             {(["CAPD", "APD", "HYBRID"] as const).map((m) => (
-              <button
+              <ToggleGroupItem
                 key={m}
-                type="button"
-                disabled={!isOwner}
-                onClick={() => setPdMode(m)}
-                className={cn(
-                  "min-h-[44px] rounded-xl border text-xs font-bold transition-colors disabled:opacity-75",
-                  pdMode === m
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-foreground"
-                )}
+                value={m}
+                className="w-full font-bold"
               >
                 {m}
-              </button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">

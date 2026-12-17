@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Share } from "@capacitor/share";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +40,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { clearAllData, clearPatientData } from "@/lib/db";
 import { formatAppError } from "@/lib/errors";
 import { isNativePlatform, triggerHaptic } from "@/lib/native";
@@ -345,54 +347,57 @@ export function RoomSharingCard({
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
+              <ToggleGroup
+                type="single"
+                value={inviteRole}
+                onValueChange={(v) => {
+                  if (v) setInviteRole(v as "CAREGIVER" | "VIEWER");
+                }}
+                className="grid grid-cols-2 gap-2"
+              >
                 {(
                   [
                     { value: "CAREGIVER", label: "Caregiver (Can Log)" },
                     { value: "VIEWER", label: "Viewer (Read-Only)" },
                   ] as const
                 ).map((r) => (
-                  <button
+                  <ToggleGroupItem
                     key={r.value}
-                    type="button"
-                    onClick={() => setInviteRole(r.value)}
-                    className={cn(
-                      "min-h-[44px] rounded-xl border px-2 text-xs font-bold",
-                      inviteRole === r.value
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-card text-foreground"
-                    )}
+                    value={r.value}
+                    className="w-full font-bold"
                   >
                     {r.label}
-                  </button>
+                  </ToggleGroupItem>
                 ))}
-              </div>
+              </ToggleGroup>
 
-              <div className="grid grid-cols-2 gap-2">
+              <ToggleGroup
+                type="single"
+                value={String(inviteHours)}
+                onValueChange={(v) => {
+                  if (v) setInviteHours(Number(v) as 24 | 168);
+                }}
+                className="grid grid-cols-2 gap-2"
+              >
                 {(
                   [
                     { hours: 24, label: "Expires 24h" },
                     { hours: 168, label: "Expires 7d" },
                   ] as const
                 ).map((exp) => (
-                  <button
+                  <ToggleGroupItem
                     key={exp.hours}
-                    type="button"
-                    onClick={() => setInviteHours(exp.hours)}
-                    className={cn(
-                      "min-h-[44px] rounded-xl border px-2 text-xs font-semibold",
-                      inviteHours === exp.hours
-                        ? "border-primary bg-secondary text-foreground"
-                        : "border-border bg-card text-muted-foreground"
-                    )}
+                    value={String(exp.hours)}
+                    className="w-full"
                   >
                     {exp.label}
-                  </button>
+                  </ToggleGroupItem>
                 ))}
-              </div>
+              </ToggleGroup>
 
               <Button
                 disabled={busy}
+                loading={busy}
                 onClick={handleGenerateInvite}
                 className="w-full"
               >
@@ -629,7 +634,17 @@ export function RoomSharingCard({
                 key={m.id}
                 className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-border bg-secondary/35 px-3 py-2"
               >
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
+                  <Avatar className="size-8">
+                    <AvatarFallback className="text-[11px]">
+                      {m.displayName
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((w) => w[0]?.toUpperCase() ?? "")
+                        .join("") || "CM"}
+                    </AvatarFallback>
+                  </Avatar>
                   <span className="text-sm font-semibold text-foreground">
                     {m.displayName}
                   </span>

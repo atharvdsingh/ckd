@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -330,28 +331,40 @@ export function RoomHub({
                   type="button"
                   disabled={busy}
                   onClick={() => handleSelectExistingRoom(m.patientId)}
-                  className="flex min-h-[52px] w-full items-center justify-between gap-2 rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5 text-left transition-colors hover:bg-accent"
+                  className="flex min-h-[56px] w-full items-center justify-between gap-3 rounded-xl border border-border bg-secondary/50 px-3.5 py-2.5 text-left transition-colors hover:bg-accent"
                 >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-foreground">
-                        {m.patientName}
-                      </span>
-                      <Badge variant="outline" className="text-[10px]">
-                        {m.pdMode}
-                      </Badge>
-                    </div>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar className="size-9 shrink-0">
+                      <AvatarFallback>
+                        {m.patientName
+                          .split(/\s+/)
+                          .filter(Boolean)
+                          .slice(0, 2)
+                          .map((w) => w[0]?.toUpperCase() ?? "")
+                          .join("") || "PT"}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-bold text-foreground">
+                          {m.patientName}
+                        </span>
+                        <Badge variant="outline" className="text-[10px]">
+                          {m.pdMode}
+                        </Badge>
+                      </div>
                       <div className="text-xs text-muted-foreground">
                         Role: <span className="font-semibold">{m.role}</span> •
                         Shown as &ldquo;{m.displayName}&rdquo;
                       </div>
                     </div>
-                    {openingPatientId === m.patientId ? (
-                      <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
-                    ) : (
-                      <ArrowRight className="size-4 shrink-0 text-primary" />
-                    )}
-                  </button>
+                  </div>
+                  {openingPatientId === m.patientId ? (
+                    <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
+                  ) : (
+                    <ArrowRight className="size-4 shrink-0 text-primary" />
+                  )}
+                </button>
               ))}
             </CardContent>
           </Card>

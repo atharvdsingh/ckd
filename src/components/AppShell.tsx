@@ -23,6 +23,7 @@ import { DoctorReportTab } from "@/components/tabs/DoctorReportTab";
 import { RoutineTab } from "@/components/tabs/RoutineTab";
 import { TodayTab } from "@/components/tabs/TodayTab";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -393,9 +394,16 @@ export function AppShell() {
             onClick={() => setShowRoomHub(true)}
             className="flex min-h-[44px] min-w-0 items-center gap-2.5 rounded-xl pr-2 text-left transition-colors hover:bg-secondary/70"
           >
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600 to-cyan-700 text-white shadow-xs">
-              <Droplets className="size-5" />
-            </div>
+            <Avatar className="size-10 shadow-xs">
+              <AvatarFallback>
+                {profile.fullName
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((w) => w[0]?.toUpperCase() ?? "")
+                  .join("") || "PD"}
+              </AvatarFallback>
+            </Avatar>
             <div className="min-w-0">
               <div className="flex items-center gap-1 text-base font-bold leading-tight text-foreground">
                 <span className="truncate">{profile.fullName}</span>

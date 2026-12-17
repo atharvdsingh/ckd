@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
 import { formatAppError } from "@/lib/errors";
 import {
   isSupabaseConfigured,
@@ -158,11 +159,11 @@ export function AuthGate({
               </Button>
 
               <div className="relative flex items-center py-1">
-                <div className="grow border-t border-border" />
-                <span className="mx-3 text-xs font-semibold text-muted-foreground">
+                <Separator className="flex-1" />
+                <span className="mx-3 shrink-0 text-xs font-semibold text-muted-foreground">
                   OR EMAIL CODE
                 </span>
-                <div className="grow border-t border-border" />
+                <Separator className="flex-1" />
               </div>
 
               {!otpSent ? (
@@ -288,13 +289,12 @@ export function AuthGate({
           </Card>
         )}
 
-        <Link
-          href="/download"
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 text-xs font-semibold text-foreground hover:bg-secondary"
-        >
-          <Download className="size-4 text-primary" />
-          Download Android App / Share App Link
-        </Link>
+        <Button variant="outline" asChild className="w-full text-xs">
+          <Link href="/download">
+            <Download className="size-4 text-primary" />
+            Download Android App / Share App Link
+          </Link>
+        </Button>
       </div>
     </div>
   );

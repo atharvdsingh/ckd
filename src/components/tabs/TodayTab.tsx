@@ -47,6 +47,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   calculateDaySummary,
   combineDateAndHHmm,
@@ -1081,15 +1084,27 @@ export function TodayTab({
             >
               {formatSignedNumber(summary.netFluidBalanceMl, " ml")}
             </div>
-            <div className="mt-1 text-[11px] leading-tight text-muted-foreground">
-              In:{" "}
-              <span className="font-semibold text-foreground">
-                {summary.intakeMl}
-              </span>
-              /{profile.dailyFluidLimitMl} ml
-              <br />
-              UF {formatSignedNumber(summary.pdUfMl)} + Urine {summary.urineMl}{" "}
-              ml
+            <div className="mt-1.5 space-y-1 text-[11px] leading-tight text-muted-foreground">
+              <div>
+                In:{" "}
+                <span className="font-semibold text-foreground">
+                  {summary.intakeMl}
+                </span>
+                /{profile.dailyFluidLimitMl} ml
+              </div>
+              <Progress
+                value={Math.min(100, fluidRatio * 100)}
+                className="h-1.5 bg-sky-200/70 dark:bg-sky-900/50"
+                indicatorClassName={
+                  fluidRatio > 1
+                    ? "bg-amber-600 dark:bg-amber-500"
+                    : "bg-sky-600 dark:bg-sky-400"
+                }
+              />
+              <div>
+                UF {formatSignedNumber(summary.pdUfMl)} + Urine {summary.urineMl}{" "}
+                ml
+              </div>
             </div>
           </CardContent>
         </Card>
@@ -1182,7 +1197,16 @@ export function TodayTab({
             <div className="mt-1 text-xl font-extrabold tracking-tight text-foreground">
               {summary.medTakenCount} / {summary.medTotalCount}
             </div>
-            <div className="mt-1 text-[11px] leading-tight text-muted-foreground">
+            <div className="mt-1.5 space-y-1 text-[11px] leading-tight text-muted-foreground">
+              {summary.medTotalCount > 0 && (
+                <Progress
+                  value={Math.round(
+                    (summary.medTakenCount / summary.medTotalCount) * 100
+                  )}
+                  className="h-1.5 bg-violet-200/70 dark:bg-violet-900/50"
+                  indicatorClassName="bg-violet-600 dark:bg-violet-400"
+                />
+              )}
               {summary.medSkippedCount > 0 ? (
                 <span className="font-semibold text-rose-700 dark:text-rose-300">
                   {summary.medSkippedCount} skipped today
@@ -1245,44 +1269,22 @@ export function TodayTab({
       )}
 
       {/* View Mode Switcher: Sections vs Chronological Timeline */}
-      <div className="flex items-center justify-between gap-2">
-        <div
-          role="tablist"
-          aria-label="Daily Log View Mode"
-          className="grid w-full grid-cols-2 rounded-xl border border-border bg-secondary p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === "sections"}
-            onClick={() => setViewMode("sections")}
-            className={cn(
-              "inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition-colors",
-              viewMode === "sections"
-                ? "bg-card text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
+      <Tabs
+        value={viewMode}
+        onValueChange={(v) => setViewMode(v as "sections" | "timeline")}
+        className="w-full"
+      >
+        <TabsList className="grid grid-cols-2 border border-border">
+          <TabsTrigger value="sections" className="gap-1.5 text-xs font-bold">
             <LayoutGrid className="size-3.5" />
             Clinical Sections
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={viewMode === "timeline"}
-            onClick={() => setViewMode("timeline")}
-            className={cn(
-              "inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition-colors",
-              viewMode === "timeline"
-                ? "bg-card text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
+          </TabsTrigger>
+          <TabsTrigger value="timeline" className="gap-1.5 text-xs font-bold">
             <List className="size-3.5" />
             Time Order ({feedItems.length})
-          </button>
-        </div>
-      </div>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {viewMode === "sections" ? (
         <div className="space-y-5">
@@ -1367,29 +1369,28 @@ export function TodayTab({
                         Tracks PD drain clearance
                       </span>
                     </div>
-                    <div className="grid grid-cols-4 gap-1.5">
+                    <ToggleGroup
+                      type="single"
+                      value={quickBm ?? ""}
+                      onValueChange={(v) =>
+                        setQuickBm(v ? (v as BowelMovementStatus) : null)
+                      }
+                      className="grid grid-cols-4 gap-1.5"
+                    >
                       {BOWEL_MOVEMENT_STATUSES.map((status) => (
-                        <button
+                        <ToggleGroupItem
                           key={status}
-                          type="button"
-                          onClick={() =>
-                            setQuickBm((prev) =>
-                              prev === status ? null : status
-                            )
-                          }
+                          value={status}
                           className={cn(
-                            "min-h-[44px] rounded-xl border px-1.5 text-[11px] font-semibold transition-colors",
-                            quickBm === status
-                              ? status === "Constipated" || status === "None"
-                                ? "border-amber-600 bg-amber-100 text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200"
-                                : "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-card text-foreground hover:bg-secondary"
+                            "w-full px-1.5 text-[11px]",
+                            (status === "Constipated" || status === "None") &&
+                              "data-[state=on]:border-amber-600 data-[state=on]:bg-amber-100 data-[state=on]:text-amber-950 dark:data-[state=on]:border-amber-700 dark:data-[state=on]:bg-amber-950/60 dark:data-[state=on]:text-amber-200"
                           )}
                         >
                           {status}
-                        </button>
+                        </ToggleGroupItem>
                       ))}
-                    </div>
+                    </ToggleGroup>
                   </div>
 
                   {quickVitalError && (

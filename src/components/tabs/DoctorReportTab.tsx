@@ -39,6 +39,16 @@ import {
 } from "@/components/ui/chart";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   buildReportSummary,
   formatSignedNumber,
@@ -51,7 +61,6 @@ import { formatAppError } from "@/lib/errors";
 import { triggerHaptic } from "@/lib/native";
 import { exportAndShareDoctorPdf } from "@/lib/pdf-export";
 import type { AllDatabaseRecords, PatientProfile } from "@/lib/types";
-import { cn } from "@/lib/utils";
 
 type PresetRange = "7d" | "14d" | "30d" | "custom";
 
@@ -211,7 +220,14 @@ export function DoctorReportTab({
       {/* Date Range Selector */}
       <Card>
         <CardContent className="space-y-3 p-3.5">
-          <div className="grid grid-cols-4 gap-1.5">
+          <ToggleGroup
+            type="single"
+            value={preset}
+            onValueChange={(v) => {
+              if (v) setPreset(v as PresetRange);
+            }}
+            className="grid grid-cols-4 gap-1.5"
+          >
             {(
               [
                 { id: "7d", label: "7 Days" },
@@ -220,21 +236,15 @@ export function DoctorReportTab({
                 { id: "custom", label: "Custom" },
               ] as const
             ).map((opt) => (
-              <button
+              <ToggleGroupItem
                 key={opt.id}
-                type="button"
-                onClick={() => setPreset(opt.id)}
-                className={cn(
-                  "min-h-[44px] rounded-xl border text-xs font-bold transition-colors",
-                  preset === opt.id
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-foreground"
-                )}
+                value={opt.id}
+                className="w-full font-bold"
               >
                 {opt.label}
-              </button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
 
           {preset === "custom" && (
             <div className="grid grid-cols-2 gap-2.5">
@@ -341,26 +351,28 @@ export function DoctorReportTab({
           </div>
 
           {report.alerts.length > 0 ? (
-            <div className="space-y-2 rounded-xl border border-red-200 bg-red-50/70 p-3 dark:border-red-900 dark:bg-red-950/40">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-red-900 dark:text-red-200">
-                <AlertTriangle className="size-4 text-red-600 dark:text-red-400" />
+            <Alert variant="destructive">
+              <AlertTriangle />
+              <AlertTitle>
                 Flagged Clinical Events ({report.alerts.length})
-              </div>
-              <div className="space-y-1.5">
+              </AlertTitle>
+              <AlertDescription className="space-y-1 pt-1">
                 {report.alerts.map((alert, i) => (
-                  <div key={i} className="text-xs text-red-950 dark:text-red-100">
+                  <div key={i}>
                     <span className="font-bold">{alert.title}:</span>{" "}
                     {alert.detail}
                   </div>
                 ))}
-              </div>
-            </div>
+              </AlertDescription>
+            </Alert>
           ) : (
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs font-medium text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-              <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              No cloudy effluent, negative UF days, or severe BP spikes flagged
-              in this range.
-            </div>
+            <Alert variant="success">
+              <CheckCircle2 />
+              <AlertDescription className="font-medium">
+                No cloudy effluent, negative UF days, or severe BP spikes flagged
+                in this range.
+              </AlertDescription>
+            </Alert>
           )}
         </CardContent>
       </Card>
@@ -537,18 +549,32 @@ export function DoctorReportTab({
                 </Badge>
               </div>
 
+              <Progress
+                value={med.adherencePct}
+                indicatorClassName={
+                  med.adherencePct >= 90
+                    ? "bg-emerald-600 dark:bg-emerald-500"
+                    : med.adherencePct >= 75
+                      ? "bg-amber-500"
+                      : "bg-rose-600"
+                }
+              />
+
               {med.skippedDetails.length > 0 && (
-                <div className="space-y-1 rounded-lg bg-red-50/80 p-2 text-xs text-red-900 dark:bg-red-950/50 dark:text-red-200">
-                  {med.skippedDetails.map((s, idx) => (
-                    <div key={idx}>
-                      <span className="font-semibold">
-                        Skipped {s.dateStr} ({hhmmToDisplay(s.scheduledFor)}):
-                      </span>{" "}
-                      {s.skipReason}
-                      {s.notes ? ` — ${s.notes}` : ""}
-                    </div>
-                  ))}
-                </div>
+                <Alert variant="destructive" className="py-2.5">
+                  <AlertTriangle />
+                  <AlertDescription className="space-y-1">
+                    {med.skippedDetails.map((s, idx) => (
+                      <div key={idx}>
+                        <span className="font-semibold">
+                          Skipped {s.dateStr} ({hhmmToDisplay(s.scheduledFor)}):
+                        </span>{" "}
+                        {s.skipReason}
+                        {s.notes ? ` — ${s.notes}` : ""}
+                      </div>
+                    ))}
+                  </AlertDescription>
+                </Alert>
               )}
             </div>
           ))}
@@ -568,62 +594,59 @@ export function DoctorReportTab({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="w-full min-w-[680px] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-border bg-secondary text-muted-foreground">
-                  <th className="p-2.5 font-bold">Date</th>
-                  <th className="p-2.5 font-bold">BP (AM/PM)</th>
-                  <th className="p-2.5 font-bold">Dry Wt</th>
-                  <th className="p-2.5 font-bold">BM</th>
-                  <th className="p-2.5 font-bold">PD &amp; UF</th>
-                  <th className="p-2.5 font-bold">In / Urine</th>
-                  <th className="p-2.5 font-bold">Net Fluid</th>
-                  <th className="p-2.5 font-bold">Meds</th>
-                  <th className="p-2.5 font-bold">Notes / Flags</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...report.dailyRows].reverse().map((row) => (
-                  <tr
-                    key={row.dateStr}
-                    className="border-b border-border last:border-b-0 odd:bg-card even:bg-muted/40"
-                  >
-                    <td className="p-2.5 font-semibold whitespace-nowrap">
-                      {row.dateShort}
-                    </td>
-                    <td className="p-2.5 whitespace-nowrap">
-                      {row.bpAmLabel}
-                      {row.bpPmLabel !== "-" ? ` / ${row.bpPmLabel}` : ""}
-                    </td>
-                    <td className="p-2.5 whitespace-nowrap">
-                      {row.dryWeightKg !== null
-                        ? `${row.dryWeightKg.toFixed(1)} kg`
-                        : "-"}
-                    </td>
-                    <td className="p-2.5 whitespace-nowrap">
-                      {row.bowelMovement}
-                    </td>
-                    <td className="p-2.5 whitespace-nowrap">{row.pdSummary}</td>
-                    <td className="p-2.5 whitespace-nowrap">
-                      {row.intakeMl} / {row.urineMl} ml
-                    </td>
-                    <td className="p-2.5 font-semibold whitespace-nowrap">
-                      {formatSignedNumber(row.netFluidMl, " ml")}
-                    </td>
-                    <td className="p-2.5 whitespace-nowrap">
-                      {row.medTaken}/{row.medTotal}
-                    </td>
-                    <td className="p-2.5 text-muted-foreground">
-                      {[...row.flagLabels, row.notes]
-                        .filter(Boolean)
-                        .join(" • ") || "-"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table className="min-w-[680px]">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>BP (AM/PM)</TableHead>
+                <TableHead>Dry Wt</TableHead>
+                <TableHead>BM</TableHead>
+                <TableHead>PD &amp; UF</TableHead>
+                <TableHead>In / Urine</TableHead>
+                <TableHead>Net Fluid</TableHead>
+                <TableHead>Meds</TableHead>
+                <TableHead>Notes / Flags</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {[...report.dailyRows].reverse().map((row) => (
+                <TableRow key={row.dateStr}>
+                  <TableCell className="font-semibold whitespace-nowrap">
+                    {row.dateShort}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {row.bpAmLabel}
+                    {row.bpPmLabel !== "-" ? ` / ${row.bpPmLabel}` : ""}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {row.dryWeightKg !== null
+                      ? `${row.dryWeightKg.toFixed(1)} kg`
+                      : "-"}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {row.bowelMovement}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {row.pdSummary}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {row.intakeMl} / {row.urineMl} ml
+                  </TableCell>
+                  <TableCell className="font-semibold whitespace-nowrap">
+                    {formatSignedNumber(row.netFluidMl, " ml")}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {row.medTaken}/{row.medTotal}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {[...row.flagLabels, row.notes]
+                      .filter(Boolean)
+                      .join(" • ") || "-"}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </CardContent>
       </Card>
     </div>

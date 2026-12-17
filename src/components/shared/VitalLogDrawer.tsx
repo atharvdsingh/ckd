@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { HeartPulse, Scale, Trash2 } from "lucide-react";
+import { AlertTriangle, HeartPulse, Scale, Trash2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -14,11 +15,20 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
   combineDateAndHHmm,
   getCurrentHHmm,
   isoToHHmm,
 } from "@/lib/clinical";
 import { createId, db } from "@/lib/db";
+import { formatAppError } from "@/lib/errors";
 import { triggerHaptic } from "@/lib/native";
 import {
   BOWEL_MOVEMENT_STATUSES,
@@ -175,8 +185,8 @@ function VitalLogForm({
           : "success"
       );
       onClose();
-    } catch {
-      setError("Could not save vital sign reading.");
+    } catch (err) {
+      setError(formatAppError(err, "Could not save vital sign reading."));
     } finally {
       setSaving(false);
     }
@@ -290,47 +300,29 @@ function VitalLogForm({
             <Label className="text-xs">
               Abdomen State{" "}
               {hasWeight && (
-                <span className="text-red-600">* (Required for weight)</span>
+                <span className="text-rose-600 dark:text-rose-400">
+                  * (Required for weight)
+                </span>
               )}
             </Label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setAbdomenState("EMPTY_DRY")}
-                className={cn(
-                  "min-h-[44px] rounded-xl border px-3 text-xs font-bold transition-colors",
-                  abdomenState === "EMPTY_DRY"
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-foreground"
-                )}
-              >
-                Empty Abdomen (Dry)
-              </button>
-              <button
-                type="button"
-                onClick={() => setAbdomenState("FULL_WET")}
-                className={cn(
-                  "min-h-[44px] rounded-xl border px-3 text-xs font-bold transition-colors",
-                  abdomenState === "FULL_WET"
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-foreground"
-                )}
-              >
-                Full Abdomen (Wet)
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => setAbdomenState("PARTIAL")}
-              className={cn(
-                "min-h-[44px] w-full rounded-xl border px-3 text-xs font-semibold transition-colors",
-                abdomenState === "PARTIAL"
-                  ? "border-amber-600 bg-amber-100 text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200"
-                  : "border-border bg-card text-muted-foreground"
-              )}
+            <ToggleGroup
+              type="single"
+              value={abdomenState ?? ""}
+              onValueChange={(v) => {
+                if (v) setAbdomenState(v as AbdomenState);
+              }}
+              className="grid grid-cols-2 gap-2"
             >
-              Partial Dwell
-            </button>
+              <ToggleGroupItem value="EMPTY_DRY" className="w-full font-bold">
+                Empty Abdomen (Dry)
+              </ToggleGroupItem>
+              <ToggleGroupItem value="FULL_WET" className="w-full font-bold">
+                Full Abdomen (Wet)
+              </ToggleGroupItem>
+              <ToggleGroupItem value="PARTIAL" className="col-span-2 w-full">
+                Partial Dwell
+              </ToggleGroupItem>
+            </ToggleGroup>
           </div>
         </div>
 
@@ -341,48 +333,47 @@ function VitalLogForm({
               Checks PD drain risk
             </span>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <ToggleGroup
+            type="single"
+            value={bowelMovement ?? ""}
+            onValueChange={(v) =>
+              setBowelMovement(v ? (v as BowelMovementStatus) : null)
+            }
+            className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+          >
             {BOWEL_MOVEMENT_STATUSES.map((status) => (
-              <button
+              <ToggleGroupItem
                 key={status}
-                type="button"
-                onClick={() =>
-                  setBowelMovement((prev) => (prev === status ? null : status))
-                }
+                value={status}
                 className={cn(
-                  "min-h-[44px] rounded-xl border px-3 text-xs font-semibold transition-colors",
-                  bowelMovement === status
-                    ? status === "Constipated" || status === "None"
-                      ? "border-amber-600 bg-amber-100 text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200"
-                      : "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-foreground"
+                  "w-full",
+                  (status === "Constipated" || status === "None") &&
+                    "data-[state=on]:border-amber-600 data-[state=on]:bg-amber-100 data-[state=on]:text-amber-950 dark:data-[state=on]:border-amber-700 dark:data-[state=on]:bg-amber-950/60 dark:data-[state=on]:text-amber-200"
                 )}
               >
                 {status}
-              </button>
+              </ToggleGroupItem>
             ))}
-          </div>
+          </ToggleGroup>
         </div>
 
         <div className="space-y-1.5">
-          <Label>Context Tag</Label>
-          <div className="flex flex-wrap gap-2">
-            {VITAL_CONTEXT_TAGS.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => setContextTag(tag)}
-                className={cn(
-                  "min-h-[44px] rounded-xl border px-3 text-xs font-semibold transition-colors",
-                  contextTag === tag
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-foreground"
-                )}
-              >
-                {tag}
-              </button>
-            ))}
-          </div>
+          <Label htmlFor="vital-context-select">Context Tag</Label>
+          <Select
+            value={contextTag}
+            onValueChange={(v) => setContextTag(v as VitalContextTag)}
+          >
+            <SelectTrigger id="vital-context-select">
+              <SelectValue placeholder="Select context" />
+            </SelectTrigger>
+            <SelectContent>
+              {VITAL_CONTEXT_TAGS.map((tag) => (
+                <SelectItem key={tag} value={tag}>
+                  {tag}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -407,15 +398,21 @@ function VitalLogForm({
         </div>
 
         {error && (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200">
-            {error}
-          </div>
+          <Alert variant="destructive">
+            <AlertTriangle />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         )}
       </div>
 
       <DrawerFooter>
-        <Button size="lg" disabled={saving} onClick={handleSave}>
-          {saving ? "Saving..." : "Save BP / Weight"}
+        <Button
+          size="lg"
+          loading={saving}
+          loadingText="Saving..."
+          onClick={handleSave}
+        >
+          Save BP / Weight
         </Button>
         {existing && (
           <Button
