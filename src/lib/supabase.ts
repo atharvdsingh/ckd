@@ -5,7 +5,9 @@ import { isNativePlatform } from "./native";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
 const supabaseAnonKey =
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
+  "";
 
 export const CAPACITOR_AUTH_REDIRECT =
   "com.renalcare.pdtracker://auth-callback";
@@ -15,7 +17,7 @@ export function isSupabaseConfigured(): boolean {
     Boolean(supabaseUrl) &&
     Boolean(supabaseAnonKey) &&
     !supabaseUrl.includes("YOUR_PROJECT_ID") &&
-    !supabaseAnonKey.includes("YOUR_SUPABASE_ANON_KEY")
+    !supabaseAnonKey.includes("YOUR_SUPABASE_")
   );
 }
 
